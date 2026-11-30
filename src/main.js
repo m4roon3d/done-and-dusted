@@ -799,7 +799,7 @@ function editFormHTML(t,px,inPop){
       <label>Priority<select name="pri" id="${id}-pri"><option value="0"${!t.pri?" selected":""}>Normal</option><option value="1"${t.pri?" selected":""}>Important</option></select></label>
       <label>Repeat<select name="rep" id="${id}-rep"><option value="">Doesn't repeat</option>${Object.entries(REPEATS).map(([k,n])=>`<option value="${k}"${t.rep===k?" selected":""}>${n}</option>`).join("")}</select></label>
       <label class="full">Note<textarea name="note" id="${id}-note">${esc(t.note||"")}</textarea></label>
-      <div class="acts"><button class="btn pri" data-a="save">Save</button>${inPop?`<button class="btn" data-a="cancel">Cancel</button>`:""}${t.due?`<button class="btn" data-a="cal">Add to calendar</button>`:`<button class="btn" data-a="cal" hidden></button>`}${t.done||inPop?"":`<button class="btn" data-a="tmr">Move to tomorrow</button>`}${t.done?"":`<button class="btn" data-a="focus">Focus</button>`}${inPop?"":`<button class="btn warn" data-a="del">Delete</button>`}</div>
+      <div class="acts"><button class="btn pri" data-a="save">Save</button>${inPop?`<button class="btn" data-a="cancel">Cancel</button>`:""}${t.due?`<button class="btn" data-a="cal">${isNative&&calLinks()[t.id]?"✓ In calendar · update":"Add to calendar"}</button>`:`<button class="btn" data-a="cal" hidden></button>`}${t.done||inPop?"":`<button class="btn" data-a="tmr">Move to tomorrow</button>`}${t.done?"":`<button class="btn" data-a="focus">Focus</button>`}${inPop?"":`<button class="btn warn" data-a="del">Delete</button>`}</div>
     </div>`;
 }
 function wireEditForm(f,t,close){
