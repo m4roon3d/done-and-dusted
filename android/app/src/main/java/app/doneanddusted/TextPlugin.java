@@ -13,7 +13,7 @@ import com.google.mlkit.vision.text.TextRecognition;
 import com.google.mlkit.vision.text.TextRecognizer;
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions;
 
-/** Reads the words on a photo (a bill), on the phone itself: nothing is uploaded. Uses Google's ML Kit. */
+/** Reads the words on a photo (a bill), on the phone itself: nothing is uploaded. Uses Google's ML Kit via Play services. */
 @CapacitorPlugin(name = "DDText")
 public class TextPlugin extends Plugin {
     @PluginMethod
@@ -37,7 +37,8 @@ public class TextPlugin extends Plugin {
                 reader.close();
             })
             .addOnFailureListener(e -> {
-                call.reject("Couldn't read the words on it");
+                // the first time, Play services may still be fetching the reading model
+                call.reject("Couldn't read it yet. If this is the first time, give it a minute and try again.");
                 reader.close();
             });
     }
