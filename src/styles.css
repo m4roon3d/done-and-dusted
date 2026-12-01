@@ -1010,3 +1010,5 @@ html:root[data-look="night"]{--danger:#D2765E;--amber:#D8B44E;--amber-text:#D8B4
 .rag-tag.g{background:var(--todo)}
 .row.rag-p{box-shadow:inset 4px 0 0 var(--todo)}
 .tmap-tile.add-tile{flex-direction:row;gap:6px}.add-tile .plus{font-size:1.6rem}
+/* week rows stretch to fill the screen too */
+.home-map .wk{grid-auto-rows:1fr;min-height:calc(100dvh - 370px)}
