@@ -868,6 +868,13 @@ function rowHTML(t){
 /* ---------- dashboard ---------- */
 /* The Dashboard's parts, in the order they show. All are on until the person hides them. */
 const DASH=[["map","Task map"],["tiles","Summary numbers"],["heat","Status heatmap"],["ring","Today's progress"],["cats","By category"],["week","Coming up"],["chart","Last 14 days"],["rem","Reminders"]];
+// The Task map is the whole home screen: everything else starts hidden (Settings → Home screen brings parts back).
+// Done once, so a part someone turns back on stays on.
+if(!pref("homeMapOnly")){setPref("dashHidden",DASH.map(d=>d[0]).filter(k=>k!=="map"));setPref("homeMapOnly",true)}
+// tile maps fill the screen below the header, the switch and the Plan my week button
+const fillPx=min=>Math.max(min,Math.round(innerHeight-370));
+let fillW=innerWidth,fillH=innerHeight;
+addEventListener("resize",()=>{if(Math.abs(innerHeight-fillH)>120||innerWidth!==fillW){fillW=innerWidth;fillH=innerHeight;if(currentView===HOME)render()}}); // ignore the keyboard opening
 /* Notes that sit above the Task map on the home screen: getting started, backup, weekly dust-off, examples */
 function homeNotesHTML(){
   let h="";
@@ -1171,7 +1178,7 @@ function squarify(items,W,H){ // squarified treemap: items [{v}] -> same items w
 function treemapHTML(list,now,t0){
   if(!list.length)return `<div class="tm-wrap"><div class="tm-empty"><b>Nothing here yet</b><span>Add your first task to get going.</span><button class="tm-empty-add" data-addtile data-pre="">+ Add a task</button></div></div>`;
   // a big map: room for every category to be an easy tap; H keeps tiles roughly square on a phone-width panel (~340px)
-  const nCat=new Set(list.map(t=>t.cat)).size,px=nCat<=2?300:nCat<=4?360:420,W=1000,H=Math.round(W*px/340);
+  const nCat=new Set(list.map(t=>t.cat)).size,px=fillPx(nCat<=2?300:nCat<=4?360:420),W=1000,H=Math.round(W*px/340);
   let items;
   {
     const m={},colour=taskColours(list,now,t0);list.forEach(t=>{if(!t.done||recentDone(t,now))(m[t.cat]=m[t.cat]||[]).push(t)});
@@ -1289,7 +1296,7 @@ function taskTreemapHTML(list,now,t0,pick=()=>true,head="",pre="",emptyMsg=""){
       ord:t.done?3:RANK[k],due:t.due||Infinity};
   }).sort((a,b)=>a.ord-b.ord||a.due-b.due||a.name.localeCompare(b.name));
   // more tasks get a taller map so tiles stay big enough to tap
-  const px=arr.length<=3?300:arr.length<=8?360:arr.length<=16?420:Math.min(600,420+(arr.length-16)*12),W=1000,H=Math.round(W*px/340);
+  const px=fillPx(arr.length<=3?300:arr.length<=8?360:arr.length<=16?420:Math.min(600,420+(arr.length-16)*12)),W=1000,H=Math.round(W*px/340);
   const floor=Math.min(.12,.5/(items.length+1)),tot=items.reduce((s,it)=>s+it.v,0);
   items.forEach(it=>{it.v=Math.max(it.v,floor*tot)});
   items.push({v:Math.max(floor*tot,tot*.06),add:true}); // the + tile sits last, in the corner
