@@ -803,7 +803,7 @@ function editFormHTML(t0,px,inPop){
       <label>Priority<select name="pri" id="${id}-pri"><option value="0"${!+t.pri?" selected":""}>Normal</option><option value="1"${+t.pri?" selected":""}>Important</option></select></label>
       <label>Repeat<select name="rep" id="${id}-rep"><option value="">Doesn't repeat</option>${Object.entries(REPEATS).map(([k,n])=>`<option value="${k}"${t.rep===k?" selected":""}>${n}</option>`).join("")}</select></label>
       <label class="full">Note<textarea name="note" id="${id}-note">${esc(t.note||"")}</textarea></label>
-      <div class="acts"><button class="btn pri" data-a="save">Save</button>${inPop?`<button class="btn" data-a="cancel">Cancel</button>`:""}${t.due?`<button class="btn" data-a="cal">${isNative&&calLinks()[t.id]?"✓ In calendar · update":"Add to calendar"}</button>`:`<button class="btn" data-a="cal" hidden></button>`}${t.done||inPop?"":`<button class="btn" data-a="tmr">Move to tomorrow</button>`}${t.done?"":`<button class="btn" data-a="focus">Focus</button>`}${inPop?"":`<button class="btn warn" data-a="del">Delete</button>`}</div>
+      <div class="acts"><button class="btn pri" data-a="save">Save</button>${inPop?`<button class="btn" data-a="cancel">Cancel</button>`:""}${t.due?`<button class="btn" data-a="cal">${isNative&&calLinks()[t.id]?"✓ In calendar · update":"Add to calendar"}</button>`:`<button class="btn" data-a="cal" hidden></button>`}${t.done||inPop?"":`<button class="btn" data-a="tmr">Move to tomorrow</button>`}${t.done?`<button class="btn" data-a="undone">↺ Not done</button>`:`<button class="btn" data-a="focus">Focus</button>`}${inPop?"":`<button class="btn warn" data-a="del">Delete</button>`}</div>
     </div>`;
 }
 function wireEditForm(f,t,close0){
@@ -818,11 +818,16 @@ function wireEditForm(f,t,close0){
     let due=v("due")?new Date(v("due")).getTime():null;const rp=v("rep")||null;
     if(rp&&!due){const n=new Date(),d=sod(n);d.setHours(9,0,0,0);if(d<=n)d.setDate(d.getDate()+1);due=d.getTime(); // a repeat needs a first date
       toast({t:"Starts "+fmtDue(due),s:"A repeating task needs a date, so it starts at the next 9am.",ttl:4000})}
-    close();save({...t,title:v("title").trim()||t.title,cat,due,pri:+v("pri"),rep:rp,note:v("note"),reminded:due!==t.due?false:t.reminded});
-    toast({t:"Saved",s:v("title").trim()||t.title,ttl:2000});
+    // a finished task given a new date in the future is something to do again, so it goes back on the list
+    const reopen=t.done&&due&&due!==t.due&&due>Date.now();
+    const next={...t,title:v("title").trim()||t.title,cat,due,pri:+v("pri"),rep:rp,note:v("note"),reminded:due!==t.due?false:t.reminded,...(reopen?{done:false,doneAt:null}:{})};
+    close();save(next);
+    if(reopen){haptic("success");toast({t:"Back on your list",s:`${next.title} · ${fmtDue(due)}`,ttl:4500,undo:()=>save({...t})})}
+    else toast({t:"Saved",s:next.title,ttl:2000});
   };
   const tm=f.querySelector("[data-a=tmr]");if(tm)tm.onclick=()=>{close();snooze(t)};
   const fo=f.querySelector("[data-a=focus]");if(fo)fo.onclick=()=>{close();startFocus(t.id)};
+  const un=f.querySelector("[data-a=undone]");if(un)un.onclick=()=>{close();haptic();save({...t,done:false,doneAt:null});toast({t:"Back on your list",s:t.title,ttl:3500,undo:()=>save({...t})})};
   const de=f.querySelector("[data-a=del]");if(de)de.onclick=()=>{close();remove(t);toast({t:"Deleted",s:t.title,ttl:4000,undo:()=>save(t)})};
   const ca=f.querySelector("[data-a=cancel]");if(ca)ca.onclick=()=>{drafts.delete(t.id);popEdit=false;drawDayPop()};
   f.querySelector("[data-a=cal]").onclick=()=>exportICS([t]);
