@@ -181,3 +181,47 @@ test("dates: bare 'today' is never already overdue", () => {
   assert.equal(h(late), 23);     // after 9pm: the last minute of the day
   assert.equal(new Date(parseWhen("call mom today 6pm", evening).due).getHours(), 18); // a time you give is kept
 });
+test("ask someone: a task travels out and 'done' comes back", async () => {
+  const { encodeAsk, encodeDid, decodeOne } = await import("../src/share.js");
+  const t = { id: "t1", title: "Pick up curtains — ₹ & तुरंत", due: 1764998000000, cat: "Home", note: "" };
+  const a = decodeOne(encodeAsk(t));
+  assert.deepEqual([a.kind, a.id, a.title, a.due, a.cat], ["ask", "t1", t.title, t.due, "Home"]);
+  const d = decodeOne(encodeDid(a));
+  assert.deepEqual([d.kind, d.id, d.title], ["did", "t1", t.title]);
+  assert.throws(() => decodeOne("x.abc"));
+});
+test("bills: who, how much and by when, from the text on a photo", async () => {
+  const { parseBill, billTask } = await import("../src/bill.js");
+  const now = new Date(2026, 11, 1, 17, 30);
+  const bescom = `BANGALORE ELECTRICITY SUPPLY COMPANY LIMITED
+BESCOM
+Account ID: 4471209931
+Bill Date: 24/11/2026
+Units consumed 182 kWh
+Amount Payable
+Rs. 1,240.00
+Due Date : 12/12/2026`;
+  let b = parseBill(bescom, now);
+  assert.deepEqual([b.biller, b.amount, b.due.getDate(), b.due.getMonth(), b.renew], ["BESCOM", 1240, 12, 11, false]);
+  assert.equal(billTask(b, now).phrase, "Pay the BESCOM bill ₹1,240 10 dec 10am #Bills");
+  const { parseQuick } = await import("../src/core.js");
+  const q = parseQuick(billTask(b, now).phrase, [], now);
+  assert.deepEqual([q.title, q.cat, q.who || null, new Date(q.due).getDate(), new Date(q.due).getHours()], ["Pay the BESCOM bill ₹1,240", "Bills", null, 10, 10]);
+  const airtel = `airtel
+Postpaid bill for 98450 12345
+Total amount due ₹ 599
+Pay by 05-Jan-2027`;
+  b = parseBill(airtel, now);
+  assert.deepEqual([b.biller, b.amount, b.due.getMonth(), b.due.getFullYear()], ["Airtel", 599, 0, 2027]);
+  const lic = `Life Insurance Corporation of India
+Premium Due Notice
+Policy No 123456789
+Premium amount: ₹12,450.50
+Due date of premium Feb 28, 2027`;
+  b = parseBill(lic, now);
+  assert.deepEqual([b.biller, b.amount, b.due.getDate(), b.renew], ["LIC", 12450.5, 28, true]);
+  assert.match(billTask(b, now).phrase, /^Renew LIC ₹12,450\.5 26 feb 10am #Bills$/);
+  // nothing readable: still a safe phrase, no crash
+  b = parseBill("blurry", now);
+  assert.equal(billTask(b, now).phrase.startsWith("Pay"), true);
+});

@@ -34,6 +34,7 @@ export function applyLook() {
   el.dataset.shape = look.shape;
   el.dataset.mark = look.mark;
   el.dataset.paper = paperId();
+  el.dataset.easy = pref("easy") ? "1" : "";
   // Marigold keeps its own dark version and follows the phone; every other look is fixed light or dark.
   if (look.id === "marigold") delete el.dataset.theme; else el.dataset.theme = look.dark ? "dark" : "light";
   // Browser and status-bar colour follow the page background.

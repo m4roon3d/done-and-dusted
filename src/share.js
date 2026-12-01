@@ -44,3 +44,21 @@ export function planImport(incoming, local) {
   }
   return { add, update, done };
 }
+
+/* ---------- Ask someone: one task, sent on WhatsApp (or anywhere), and "done" sent back ----------
+   "a." carries the task to the helper; "d." comes back and ticks it off on the asker's phone.
+   No server and no accounts: both travel inside the links. */
+const packOne = (o) => b64u(new TextEncoder().encode(JSON.stringify(o)));
+const unpackOne = (s) => JSON.parse(new TextDecoder().decode(unb64u(s)));
+export function encodeAsk(t) { return "a." + packOne({ v: 1, i: t.id, t: t.title, d: t.due || 0, c: t.cat, n: t.note ? String(t.note).slice(0, 200) : "" }); }
+export function encodeDid(ask) { return "d." + packOne({ v: 1, i: ask.id, t: ask.title }); }
+export function decodeOne(code) {
+  const [k, data] = String(code).split(".");
+  const o = unpackOne(data);
+  if (o.v !== 1 || !o.i || !o.t) throw new Error("Not a Done & Dusted link");
+  if (k === "a") return { kind: "ask", id: o.i, title: o.t, due: o.d || null, cat: o.c || "Inbox", note: o.n || "" };
+  if (k === "d") return { kind: "did", id: o.i, title: o.t };
+  throw new Error("Not a Done & Dusted link");
+}
+export const askLink = (code) => WEB + "#ask=" + code;
+export const didLink = (code) => WEB + "#did=" + code;

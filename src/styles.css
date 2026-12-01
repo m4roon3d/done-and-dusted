@@ -1022,3 +1022,21 @@ html:root[data-look="night"]{--danger:#D2765E;--amber:#D8B44E;--amber-text:#D8B4
 .hs-row.off .hs-on{text-decoration:line-through;color:var(--muted)}
 .hs-mv{width:40px;height:40px;flex:none;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);font:700 1.1rem/1 var(--f-body,system-ui);cursor:pointer}
 .hs-mv:disabled{opacity:.3;cursor:default}
+
+/* ---------- Big & easy: everything a size up, plus a 🔊 button that reads the day ---------- */
+.say-btn{display:none}
+html[data-easy="1"] .say-btn{display:grid}
+html[data-easy="1"] :is(.wrap,.toasts,.sheet-card,.ov-card){zoom:1.15}
+html[data-easy="1"] .home-map .wk{min-height:calc(100dvh / 1.15 - 370px)}
+html[data-easy="1"] .tmap-tile .nm{font-size:1.08rem}
+html[data-easy="1"] .pop-acts .btn,html[data-easy="1"] .when-row .chip{min-height:54px}
+/* ---------- Ask someone ---------- */
+.ask-btn{width:100%;justify-content:center;min-height:46px;margin-top:8px;background:color-mix(in srgb,#25D366 12%,var(--surface));border-color:color-mix(in srgb,#25D366 45%,var(--line));font-weight:700}
+.ask-card{display:grid;gap:4px;padding:14px 16px;border-radius:14px;background:var(--sunk);border:1.5px solid var(--line);margin:8px 0}
+.ask-card b{font-size:1.1rem}
+.ask-card span{color:var(--muted);font-size:.92rem}
+.ask-acts{flex-direction:column;align-items:stretch}
+/* ---------- Snap a bill ---------- */
+.bill-row{display:flex;gap:8px;margin-top:10px}
+.bill-b{flex:1;justify-content:center;min-height:44px;font-weight:700;cursor:pointer}
+.bill-row[hidden]{display:none}
