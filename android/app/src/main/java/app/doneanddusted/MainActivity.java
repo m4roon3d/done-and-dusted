@@ -14,6 +14,7 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(CalendarPlugin.class); // adds tasks straight to the phone's calendar
         registerPlugin(WidgetPlugin.class);   // home-screen widget, share-to-app and shortcuts
+        registerPlugin(SpeakPlugin.class);    // reads reminders aloud in Big & easy mode
         if (savedInstanceState == null) WidgetPlugin.stash(this, getIntent()); // opened from the share sheet, a shortcut or the widget (not again on a rebuild)
         super.onCreate(savedInstanceState);
         if (getBridge() == null || getBridge().getWebView() == null) return;

@@ -27,6 +27,7 @@ import { playSplashSound } from "./splash-sound.js";
 import { pref, setPref } from "./prefs.js";
 import { loadAll, putTask, putTasks, deleteTask, clearTasks, migrateFromLocalStorage, requestPersist } from "./store.js";
 import { isNative, saveFile, haptic, initNativeShell, onResume } from "./platform.js";
+import { speak } from "./speak.js";
 import { initNotifications, scheduleSync, webNotify, focusAlarm } from "./notify.js";
 import { remindersPanelHTML, wireRemindersPanel, openSheet, closeSheet, initSheet } from "./settings.js";
 
@@ -567,6 +568,20 @@ $("#addClose").onclick=closeAdd;$("#listClose").onclick=closeList;
 $("#addSheet").addEventListener("click",e=>{if(e.target.id==="addSheet")closeAdd()});
 $("#listSheet").addEventListener("click",e=>{if(e.target.id==="listSheet")closeList()});
 document.addEventListener("keydown",e=>{if(e.key!=="Escape"||!$("#pop").hidden)return;if(!$("#addSheet").hidden)closeAdd();else if(listOpen)closeList()});
+/* Big & easy: read the day out loud */
+function dayWords(){
+  const now=Date.now(),t0=sod(now).getTime(),open=view().filter(t=>!t.done),h=new Date().getHours();
+  const late=open.filter(t=>t.due&&t.due<now),today=open.filter(t=>t.due&&t.due>=now&&t.due<t0+DAY),tmr=open.filter(t=>t.due&&t.due>=t0+DAY&&t.due<t0+2*DAY);
+  const names=a=>a.slice(0,5).map(t=>t.title.replace(/[#!]/g,"")).join(". ");
+  let s=(h<12?"Good morning.":h<17?"Good afternoon.":"Good evening.")+" ";
+  if(!late.length&&!today.length)s+="Nothing more is due today. ";
+  if(today.length)s+=`${today.length===1?"One thing":today.length+" things"} for today: ${names(today)}. `;
+  if(late.length)s+=`${late.length===1?"One thing is":late.length+" things are"} late: ${names(late)}. `;
+  if(tmr.length)s+=`Tomorrow: ${names(tmr)}. `;
+  return s+(late.length||today.length?"You've got this.":"Enjoy your day.");
+}
+function sayDay(){haptic();speak(dayWords())}
+$("#sayDay").onclick=sayDay;
 $("#backHome").onclick=()=>{haptic();setView(HOME)};
 wireInfo($("#v-dash"),()=>render());
 infoText("add","Type or say it naturally. <b>#Home</b> picks a category, <b>fri 5pm</b> sets a time, <b>!</b> marks it important, <b>every monday</b> repeats it. Or tap a category below.");
@@ -874,7 +889,7 @@ function homeOrder(){const o=pref("dashOrder")||[],keys=DASH.map(d=>d[0]);return
 // Done once, so a part someone turns back on stays on.
 if(!pref("homeMapOnly")){setPref("dashHidden",DASH.map(d=>d[0]).filter(k=>k!=="map"));setPref("homeMapOnly",true)}
 // tile maps fill the screen below the header, the switch and the Plan my week button
-const fillPx=min=>Math.max(min,Math.round(innerHeight-370));
+const fillPx=min=>Math.max(min,Math.round(innerHeight/(pref("easy")?1.15:1)-370));
 let fillW=innerWidth,fillH=innerHeight;
 addEventListener("resize",()=>{if(Math.abs(innerHeight-fillH)>120||innerWidth!==fillW){fillW=innerWidth;fillH=innerHeight;if(currentView===HOME)render()}}); // ignore the keyboard opening
 /* Notes that sit above the Task map on the home screen: getting started, backup, weekly dust-off, examples */
@@ -1524,6 +1539,7 @@ function checkDue(){
     fired.add(t.id+":"+t.due);lsSet("dd.fired",[...fired].slice(-300));
     if(!pref("alerts"))return; // alerts are off: remember it came due, but stay quiet
     chime();webNotify(t);haptic("warn");
+    if(pref("easy"))setTimeout(()=>speak(`Reminder. ${t.title}.`),900); // after the chime
     alarms.set(t.id,now+6000);
     toast({t:t.title,s:`${t.cat} · due ${fmtDue(t.due)}`,sticky:true,due:true,actions:[
       ["Done",()=>save({...t,done:true,doneAt:Date.now()}),"go"],
@@ -1736,7 +1752,7 @@ initNotifications((action,id)=>{
   const t=view().find(x=>x.id===id);if(!t)return;
   if(action==="done"&&!t.done){save({...t,done:true,doneAt:Date.now()});toast({t:"Dusted ✓",s:t.title,ttl:2500,undo:()=>save({...t})})}
   else if(action==="snooze")save({...t,due:Date.now()+3600e3});
-  else{alarms.set(t.id,Date.now()+6000);setView(HOME);tmTask=t.id;popEdit=false;hmSel=null;openDayPop()}
+  else{alarms.set(t.id,Date.now()+6000);setView(HOME);tmTask=t.id;popEdit=false;hmSel=null;openDayPop();if(pref("easy"))speak(`Reminder. ${t.title}.`)}
 }).then(()=>syncOut());
 initNativeShell({onShown:startSplash,onBack:()=>{
   if(ovMode){closeOv();return true}
@@ -1761,7 +1777,7 @@ setTimeout(checkDue,1500);
 
 /* shared with settings.js */
 async function calAccess(){try{const Cal=await calPlugin();const r=await Cal.requestPermissions({permissions:["calendar"]});if(r.calendar==="granted"){calSync();return true}}catch{}return false}
-function appBridge(){return {homeParts:()=>homeOrder(),openImport:()=>setView("import"),getTasks:()=>tasks,view,toast,render,exportICS,resync:()=>syncOut(),calAccess,
+function appBridge(){return {sayDay,homeParts:()=>homeOrder(),openImport:()=>setView("import"),getTasks:()=>tasks,view,toast,render,exportICS,resync:()=>syncOut(),calAccess,
   getCap:()=>cap,setCap:v=>{cap=v;lsSet("dd.cap",cap)},
   reload:async()=>{tasks=await loadAll();examples=wantExamples();animIn=true;render();syncOut()},
   isExamples:()=>examples,getPersisted:()=>persisted,
