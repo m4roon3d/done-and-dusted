@@ -181,3 +181,12 @@ test("dates: bare 'today' is never already overdue", () => {
   assert.equal(h(late), 23);     // after 9pm: the last minute of the day
   assert.equal(new Date(parseWhen("call mom today 6pm", evening).due).getHours(), 18); // a time you give is kept
 });
+test("ask someone: a task travels out and 'done' comes back", async () => {
+  const { encodeAsk, encodeDid, decodeOne } = await import("../src/share.js");
+  const t = { id: "t1", title: "Pick up curtains — ₹ & तुरंत", due: 1764998000000, cat: "Home", note: "" };
+  const a = decodeOne(encodeAsk(t));
+  assert.deepEqual([a.kind, a.id, a.title, a.due, a.cat], ["ask", "t1", t.title, t.due, "Home"]);
+  const d = decodeOne(encodeDid(a));
+  assert.deepEqual([d.kind, d.id, d.title], ["did", "t1", t.title]);
+  assert.throws(() => decodeOne("x.abc"));
+});

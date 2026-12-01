@@ -1030,3 +1030,9 @@ html[data-easy="1"] :is(.wrap,.toasts,.sheet-card,.ov-card){zoom:1.15}
 html[data-easy="1"] .home-map .wk{min-height:calc(100dvh / 1.15 - 370px)}
 html[data-easy="1"] .tmap-tile .nm{font-size:1.08rem}
 html[data-easy="1"] .pop-acts .btn,html[data-easy="1"] .when-row .chip{min-height:54px}
+/* ---------- Ask someone ---------- */
+.ask-btn{width:100%;justify-content:center;min-height:46px;margin-top:8px;background:color-mix(in srgb,#25D366 12%,var(--surface));border-color:color-mix(in srgb,#25D366 45%,var(--line));font-weight:700}
+.ask-card{display:grid;gap:4px;padding:14px 16px;border-radius:14px;background:var(--sunk);border:1.5px solid var(--line);margin:8px 0}
+.ask-card b{font-size:1.1rem}
+.ask-card span{color:var(--muted);font-size:.92rem}
+.ask-acts{flex-direction:column;align-items:stretch}

@@ -22,7 +22,7 @@ import { dictationSupported, startDictation } from "./speech.js";
 import { infoBtn, infoText, wireInfo, hint } from "./info.js";
 import { initWidget, pushWidget } from "./widget.js";
 import { holidayOn } from "./holidays.js";
-import { encodeList, decodeList, linkFor, appLink, qrSVG, planImport } from "./share.js";
+import { encodeList, decodeList, linkFor, appLink, qrSVG, planImport, encodeAsk, encodeDid, decodeOne, askLink, didLink } from "./share.js";
 import { playSplashSound } from "./splash-sound.js";
 import { pref, setPref } from "./prefs.js";
 import { loadAll, putTask, putTasks, deleteTask, clearTasks, migrateFromLocalStorage, requestPersist } from "./store.js";
@@ -87,7 +87,7 @@ function startWidget(){
       setTimeout(()=>{q.setSelectionRange(clean.length,clean.length)},250);
       toast({t:"Shared in",s:"Add a date or #category if you like, then tap Add.",ttl:3500});
     },
-    import:code=>{setView(HOME);receiveList(code)},
+    import:code=>{setView(HOME);/^[ad]\./.test(code)?receiveOne(code):receiveList(code)},
     shortcut:k=>{
       closeOv();
       if(k==="add"){setView(HOME);openAdd()}
@@ -108,6 +108,7 @@ async function save(t){
   if(examples){examples=false}
   const i=tasks.findIndex(x=>x.id===t.id),prev=i>=0?tasks[i]:null;
   let extra=null,gone=null;
+  if(t.askOf&&t.done&&prev&&!prev.done)setTimeout(()=>toast({t:"Tell them it's done?",s:`Someone asked you: ${t.title}`,ttl:9000,actions:[["Tell them",()=>tellDone(t.askOf),"go"]]}),700);
   if(t.rep&&t.due&&t.done&&prev&&!prev.done){ // a repeating task was finished: line up the next one
     const due=nextDue(t.due,t.rep);
     if(due){
@@ -357,7 +358,51 @@ async function receiveList(code){
   };
 }
 window.addEventListener("hashchange",()=>checkShareHash());
+
+/* ---------- Ask someone: send one task on WhatsApp; their "done" ticks it off here ---------- */
+async function sendText(text,title){
+  try{
+    if(isNative){const {Share}=await import("@capacitor/share");await Share.share({title,text,dialogTitle:title});return true}
+    if(navigator.share){await navigator.share({title,text});return true}
+  }catch(e){if(e?.name==="AbortError"||/cancel/i.test(e?.message||""))return false}
+  window.open("https://wa.me/?text="+encodeURIComponent(text),"_blank");return true;
+}
+async function askSomeone(t){
+  haptic();
+  const text=`🧹 Could you help me with this?\n\n*${t.title}*${t.due?`\n📅 ${new Date(t.due).toLocaleString("en-IN",{weekday:"short",day:"numeric",month:"short",hour:"numeric",minute:"2-digit"})}`:""}\n\nWhen it's done, tap here and it ticks off on my phone 👇\n${askLink(encodeAsk(t))}`;
+  if(await sendText(text,"Ask someone")){save({...t,askedAt:Date.now()});toast({t:"Asked 💬",s:"When they tap done and send it back, open their message and it ticks off.",ttl:5000})}
+}
+function tellDone(a){sendText(`✅ Done: *${a.title}*\n\nTap to tick it off in Done & Dusted 👇\n${didLink(encodeDid(a))}`,"Tell them it's done")}
+function receiveOne(code){
+  let x;try{x=decodeOne(code)}catch(e){toast({t:"That link didn't open",s:"It may have been cut short when it was copied.",ttl:4000});return}
+  const onAndroidWeb=!isNative&&/Android/i.test(navigator.userAgent);
+  if(x.kind==="did"){
+    const t=tasks.find(y=>y.id===x.id);
+    if(t&&!t.done){save({...t,done:true,doneAt:Date.now(),askedAt:null});setView(HOME);rain();haptic("success");toast({t:"Done by your helper ✓",s:t.title,ttl:5000,undo:()=>save({...t})});return}
+    if(t){toast({t:"Already done ✓",s:t.title,ttl:3000});return}
+    openOv("share");
+    ovBody.innerHTML=`<div class="ov-top"><h2 id="ovTitle">It's done ✓</h2><button class="btn sm" data-ovx>Close</button></div>
+      <div class="sh"><p class="ask-card"><b>${esc(x.title)}</b></p><p class="sh-sub">${onAndroidWeb?"This task lives in your Done &amp; Dusted app. Open it there to tick it off.":"That task isn't on this phone, so there's nothing to tick off here."}</p>
+      ${onAndroidWeb?`<div class="fo-acts"><a class="btn pri" href="${appLink(code)}">Open in the app</a></div>`:""}</div>`;
+    return;
+  }
+  openOv("share");
+  ovBody.innerHTML=`<div class="ov-top"><h2 id="ovTitle">Can you help? 🧹</h2><button class="btn sm" data-ovx>Not now</button></div>
+    <div class="sh"><p class="sh-sub">Someone asked you to do this:</p>
+      <div class="ask-card"><b>${esc(x.title)}</b>${x.due?`<span>📅 ${esc(fmtDue(x.due))}</span>`:""}${x.note?`<span>${esc(x.note)}</span>`:""}</div>
+      <div class="fo-acts ask-acts"><button class="btn pri" id="askDone">✓ It's done, tell them</button><button class="btn" id="askAdd">＋ Add to my tasks</button></div>
+      ${onAndroidWeb?`<a class="btn sh-app" href="${appLink(code)}">Have the app? Open it there</a>`:""}
+      <p class="sh-note">"It's done" opens WhatsApp with a reply. Send it back to them and it ticks off on their phone.</p></div>`;
+  ovBody.querySelector("#askDone").onclick=()=>{tellDone(x);closeOv()};
+  ovBody.querySelector("#askAdd").onclick=()=>{
+    if(tasks.some(t=>t.askOf&&t.askOf.id===x.id&&!t.done)){toast({t:"Already on your list",s:x.title,ttl:3000});closeOv();return}
+    const now=Date.now();save({id:uid(),title:x.title,cat:x.cat,due:x.due,pri:0,rep:null,note:x.note||"",done:false,doneAt:null,createdAt:now,reminded:false,src:"asked",askOf:{id:x.id,title:x.title}});
+    closeOv();setView(HOME);haptic("success");toast({t:"Added to your tasks",s:"When you finish it, I'll offer to tell them.",ttl:4500});
+  };
+}
 function checkShareHash(){
+  const o=location.hash.match(/^#(?:ask|did)=([ad]\.[A-Za-z0-9_-]+)/);
+  if(o){history.replaceState(null,"",location.pathname+location.search);receiveOne(o[1]);return true}
   const m=location.hash.match(/^#share=([zj]\.[A-Za-z0-9_-]+)/);if(!m)return false;
   history.replaceState(null,"",location.pathname+location.search);receiveList(m[1]);return true;
 }
@@ -1470,6 +1515,8 @@ $("#pop").addEventListener("click",e=>{
   if(tp){
     const t=view().find(x=>x.id===tmTask);if(!t)return;
     const act=tp.dataset.tp,now=Date.now();
+    if(act==="ask"){askSomeone(t);return}
+    if(act==="tell"){tellDone(t.askOf);return}
     if(act==="edit"){popEdit=true;haptic();drawDayPop();setTimeout(()=>$("#popBody [name=title]")?.focus(),60);return}
     if(act==="undo"){save({...t,done:false,doneAt:null});haptic();return}
     if(act==="del"){closeDayPop();haptic("warn");remove(t);toast({t:"Deleted",s:t.title,ttl:4000,undo:()=>save(t)});return}
@@ -1500,7 +1547,9 @@ function taskPopHTML(t){ // pop-up for one task, opened from the task map: finis
       <button class="chip${on(t0)}" data-tp="d:${t0}">Today</button><button class="chip${on(t0+DAY)}" data-tp="d:${t0+DAY}">Tomorrow</button><button class="chip${wkend!==t0&&on(wkend)?" on":""}" data-tp="d:${wkend}">${wkend===t0?"This weekend":"Weekend"}</button>
       <label class="chip pick">Pick a day<input type="date" id="tpDay" min="${toLocalInput(t0).slice(0,10)}" value="${t.due?toLocalInput(t.due).slice(0,10):""}"></label></div>`}
     <div class="rv-acts pop-acts">${t.done?`<button class="btn pri" data-tp="undo">Not done</button>`:`<button class="btn pri big" data-tp="done">✓ Done</button>`}
-      <button class="btn" data-tp="edit">Edit</button><button class="btn warn" data-tp="del">Delete</button></div></div>`;
+      <button class="btn" data-tp="edit">Edit</button><button class="btn warn" data-tp="del">Delete</button></div>
+    ${t.done?"":`<button class="btn ask-btn" data-tp="ask">💬 ${t.askedAt?"Asked "+esc(fmtDue(t.askedAt).replace(/\s\d.*$/,""))+" · ask again":"Ask someone to do it"}</button>`}
+    ${t.askOf?`<p class="rv-sub">Someone asked you to do this. <button class="linkbtn" data-tp="tell">Tell them it's done</button></p>`:""}</div>`;
 }
 function dayHTML(list,now,t0){
   if(!hmSel)return "";
