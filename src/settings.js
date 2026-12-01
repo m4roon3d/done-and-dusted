@@ -110,6 +110,11 @@ export function closeSheet() {
   $("#gear").focus();
 }
 
+// redraw Settings without jumping back to the top
+async function redraw(after) {
+  const card = document.querySelector("#sheet .sheet-card"), y = card ? card.scrollTop : 0;
+  await drawSheet(); if (card) card.scrollTop = y; after?.();
+}
 async function drawSheet() {
   const n = await countTasks().catch(() => 0);
   const hidden = new Set(pref("dashHidden") || []), lastBk = pref("backedUp");
@@ -129,9 +134,12 @@ async function drawSheet() {
       ${switchHTML("swSplash", pref("splashSound"), "Opening music", "The little tune with the animation when the app opens")}
     </section>
     <section class="sset">
-      <h3>Home screen${hint("Tap a part to show or hide it on the home screen.")}</h3>
-      <div class="dash-chips" role="group" aria-label="Show on the home screen">${app.homeParts().map(([k, nm]) => `<button class="chip" data-dash="${k}" aria-pressed="${!hidden.has(k)}">${esc(nm)}</button>`).join("")}</div>
-      ${hidden.size ? `<div class="acts"><button class="btn sm" id="sDashAll">Show all</button></div>` : ""}
+      <h3>Home screen${hint("Tick the parts you want on the home screen. Use the arrows to put them in your order, top to bottom.")}</h3>
+      <div class="hs-list" role="list" aria-label="Home screen parts, in order">${app.homeParts().map(([k, nm], i, all) => `<div class="hs-row${hidden.has(k) ? " off" : ""}" role="listitem">
+        <button class="hs-on" data-dash="${k}" aria-pressed="${!hidden.has(k)}"><span class="hs-box" aria-hidden="true">${hidden.has(k) ? "" : "✓"}</span>${esc(nm)}</button>
+        <button class="hs-mv" data-dmove="${k}:-1" aria-label="Move ${esc(nm)} up"${i === 0 ? " disabled" : ""}>↑</button>
+        <button class="hs-mv" data-dmove="${k}:1" aria-label="Move ${esc(nm)} down"${i === all.length - 1 ? " disabled" : ""}>↓</button></div>`).join("")}</div>
+      ${hidden.size || pref("dashOrder") ? `<div class="acts">${hidden.size ? `<button class="btn sm" id="sDashAll">Show all</button>` : ""}${pref("dashOrder") ? `<button class="btn sm" id="sDashOrder">Reset order</button>` : ""}</div>` : ""}
     </section>
     <section class="sset">
       <h3>Alerts${hint(pref("alerts") ? esc(remLine) : "Alerts are off. Overdue tasks still show in red.")}</h3>
@@ -178,9 +186,16 @@ async function drawSheet() {
   b("sImport").onclick = () => { closeSheet(); app.openImport(); };
   document.querySelectorAll("#sheetBody [data-dash]").forEach((x) => x.onclick = () => {
     const hid = new Set(pref("dashHidden") || []), k = x.dataset.dash;
-    hid.has(k) ? hid.delete(k) : hid.add(k); setPref("dashHidden", [...hid]); haptic(); app.render(); drawSheet();
+    hid.has(k) ? hid.delete(k) : hid.add(k); setPref("dashHidden", [...hid]); haptic(); app.render(); redraw(() => document.querySelector(`#sheetBody [data-dash="${k}"]`)?.focus());
   });
-  if (b("sDashAll")) b("sDashAll").onclick = () => { setPref("dashHidden", []); haptic(); app.render(); drawSheet(); };
+  if (b("sDashAll")) b("sDashAll").onclick = () => { setPref("dashHidden", []); haptic(); app.render(); redraw(); };
+  if (b("sDashOrder")) b("sDashOrder").onclick = () => { setPref("dashOrder", null); haptic(); app.render(); redraw(); };
+  document.querySelectorAll("#sheetBody [data-dmove]").forEach((x) => x.onclick = () => {
+    const [k, d] = x.dataset.dmove.split(":"), order = app.homeParts().map((p) => p[0]), i = order.indexOf(k), j = i + +d;
+    if (j < 0 || j >= order.length) return;
+    [order[i], order[j]] = [order[j], order[i]]; setPref("dashOrder", order); haptic(); app.render();
+    redraw(() => document.querySelector(`#sheetBody [data-dmove="${k}:${d}"]:not([disabled])`)?.focus() || document.querySelector(`#sheetBody [data-dash="${k}"]`)?.focus());
+  });
   document.querySelectorAll("[data-look-id]").forEach((btn) => { btn.onclick = () => changeLook(() => setLook(btn.dataset.lookId)); });
   document.querySelectorAll("[data-paper-id]").forEach((btn) => { btn.onclick = () => changeLook(() => setPaper(btn.dataset.paperId)); });
   if (b("swNight")) b("swNight").onchange = (e) => changeLook(() => setAutoNight(e.target.checked));

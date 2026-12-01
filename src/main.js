@@ -868,6 +868,8 @@ function rowHTML(t){
 /* ---------- dashboard ---------- */
 /* The Dashboard's parts, in the order they show. All are on until the person hides them. */
 const DASH=[["map","Task map"],["tiles","Summary numbers"],["heat","Status heatmap"],["ring","Today's progress"],["cats","By category"],["week","Coming up"],["chart","Last 14 days"],["rem","Reminders"]];
+// The order parts show on the home screen: the person's own order, with any new part added at the end
+function homeOrder(){const o=pref("dashOrder")||[],keys=DASH.map(d=>d[0]);return [...o.filter(k=>keys.includes(k)),...keys.filter(k=>!o.includes(k))].map(k=>DASH.find(d=>d[0]===k))}
 // The Task map is the whole home screen: everything else starts hidden (Settings → Home screen brings parts back).
 // Done once, so a part someone turns back on stays on.
 if(!pref("homeMapOnly")){setPref("dashHidden",DASH.map(d=>d[0]).filter(k=>k!=="map"));setPref("homeMapOnly",true)}
@@ -944,7 +946,7 @@ function renderDash(list,now,t0){
     <div class="legend"><span><i style="background:var(--accent)"></i>Completed</span><span><i style="background:var(--muted)"></i>Added</span></div></div>`;
   P.rem=`<div class="panel" style="--d:8" id="remPanel">${remindersPanelHTML(open,now)}</div>`;
   const hide=new Set(pref("dashHidden")||[]),on=k=>!hide.has(k),parts=[];
-  for(const [k] of DASH){
+  for(const [k] of homeOrder()){
     if(!on(k))continue;
     if(k==="ring"&&on("cats")){parts.push(`<div class="two">${P.ring}${P.cats}</div>`);continue}
     if(k==="cats"&&on("ring"))continue;
@@ -1759,7 +1761,7 @@ setTimeout(checkDue,1500);
 
 /* shared with settings.js */
 async function calAccess(){try{const Cal=await calPlugin();const r=await Cal.requestPermissions({permissions:["calendar"]});if(r.calendar==="granted"){calSync();return true}}catch{}return false}
-function appBridge(){return {homeParts:()=>DASH,openImport:()=>setView("import"),getTasks:()=>tasks,view,toast,render,exportICS,resync:()=>syncOut(),calAccess,
+function appBridge(){return {homeParts:()=>homeOrder(),openImport:()=>setView("import"),getTasks:()=>tasks,view,toast,render,exportICS,resync:()=>syncOut(),calAccess,
   getCap:()=>cap,setCap:v=>{cap=v;lsSet("dd.cap",cap)},
   reload:async()=>{tasks=await loadAll();examples=wantExamples();animIn=true;render();syncOut()},
   isExamples:()=>examples,getPersisted:()=>persisted,

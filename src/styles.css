@@ -1012,3 +1012,13 @@ html:root[data-look="night"]{--danger:#D2765E;--amber:#D8B44E;--amber-text:#D8B4
 .tmap-tile.add-tile{flex-direction:row;gap:6px}.add-tile .plus{font-size:1.6rem}
 /* week rows stretch to fill the screen too */
 .home-map .wk{grid-auto-rows:1fr;min-height:calc(100dvh - 370px)}
+/* ---------- Settings → Home screen: show/hide and order ---------- */
+.hs-list{display:grid;gap:6px;margin-top:6px}
+.hs-row{display:flex;align-items:center;gap:6px;background:var(--surface);border:1.5px solid var(--line);border-radius:14px;padding:4px}
+.hs-row.off{opacity:.7}
+.hs-on{flex:1;display:flex;align-items:center;gap:10px;border:0;background:none;font:inherit;font-weight:700;font-size:.95rem;color:var(--ink);padding:8px 6px;text-align:left;cursor:pointer;min-width:0}
+.hs-box{width:24px;height:24px;flex:none;border-radius:7px;border:2px solid var(--line);display:grid;place-items:center;font-size:.85rem;color:var(--accent-ink)}
+.hs-on[aria-pressed="true"] .hs-box{background:var(--accent);border-color:var(--accent)}
+.hs-row.off .hs-on{text-decoration:line-through;color:var(--muted)}
+.hs-mv{width:40px;height:40px;flex:none;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);font:700 1.1rem/1 var(--f-body,system-ui);cursor:pointer}
+.hs-mv:disabled{opacity:.3;cursor:default}
