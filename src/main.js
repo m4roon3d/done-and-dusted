@@ -562,7 +562,7 @@ function openAdd(focus=true,pre=""){ // pre: words to start with, e.g. "#Home" o
 function closeAdd(){closeDict();hideSheet("#addSheet");q.blur()}
 function afterAdd(){closeAdd();if(currentView==="import")setView(HOME)}
 function openList(cat){filter=cat||"All";listOpen=true;animIn=true;showSheet("#listSheet");render()}
-function closeList(){listOpen=false;openEdit=null;hideSheet("#listSheet")}
+function closeList(){listOpen=false;if(openEdit)drafts.delete(openEdit);openEdit=null;hideSheet("#listSheet")}
 $("#addClose").onclick=closeAdd;$("#listClose").onclick=closeList;
 $("#addSheet").addEventListener("click",e=>{if(e.target.id==="addSheet")closeAdd()});
 $("#listSheet").addEventListener("click",e=>{if(e.target.id==="listSheet")closeList()});
@@ -694,7 +694,8 @@ function render(){
 function cats(list){const m={};list.forEach(t=>{m[t.cat]=m[t.cat]||{open:0,done:0};t.done?m[t.cat].done++:m[t.cat].open++});return m}
 
 function renderTasks(list,now,t0){
-  const el=$("#v-tasks");
+  const el=$("#v-tasks"),fo=document.activeElement,foId=fo&&el.contains(fo)?fo.id:null,sel=foId&&fo.selectionStart!=null?[fo.selectionStart,fo.selectionEnd]:null;
+  queueMicrotask(()=>{if(!foId)return;const n=document.getElementById(foId);if(n&&document.activeElement!==n){n.focus({preventScroll:true});if(sel)try{n.setSelectionRange(...sel)}catch(e){}}});
   if(!loaded){el.innerHTML='<div class="empty">Loading your tasks…</div>';return}
   const m=cats(list),names=Object.keys(m).sort((a,b)=>(m[b].open-m[a].open)||a.localeCompare(b));
   if(filter!=="All"&&!m[filter])filter="All";
@@ -748,7 +749,7 @@ function renderTasks(list,now,t0){
         else toast({t:"Dusted ✓",s:t.title,ttl:2500,undo:()=>save({...t})});
       },REDUCED.matches?0:700);
     };
-    r.querySelector(".more").onclick=()=>{openEdit=openEdit===t.id?null:t.id;render()};
+    r.querySelector(".more").onclick=()=>{if(openEdit)drafts.delete(openEdit);openEdit=openEdit===t.id?null:t.id;render()};
     if(!t.done&&openEdit!==t.id)wireSwipe(r,t);
     const f=r.querySelector(".edit");if(f)wireEditForm(f,t,()=>{openEdit=null});
   });
@@ -789,20 +790,28 @@ function wireSwipe(r,t){
   r.addEventListener("pointerup",up);r.addEventListener("pointercancel",up);
 }
 /* The edit form for one task. Used in the list and in the task pop-up on the map; px keeps field ids unique. */
-function editFormHTML(t,px,inPop){
+const drafts=new Map(); // task id -> fields typed but not saved yet
+function draftOf(t){const d=drafts.get(t.id);return d?{...t,...d}:t}
+function editFormHTML(t0,px,inPop){
+  const t=draftOf(t0);
   const all=[...new Set([...Object.keys(KNOWN),...view().map(x=>x.cat)])],id=`${px}-${esc(t.id)}`;
   return `<div class="edit">
       <label class="full">Task<input name="title" id="${id}-title" value="${esc(t.title)}"></label>
       <label>Category<select name="cat" id="${id}-cat">${all.map(c=>`<option${c===t.cat?" selected":""}>${esc(c)}</option>`).join("")}<option value="__new">New category…</option></select>
         <input class="newcat" name="newcat" id="${id}-new" placeholder="Category name" hidden></label>
       <label>Due<input type="datetime-local" name="due" id="${id}-due" value="${toLocalInput(t.due)}"></label>
-      <label>Priority<select name="pri" id="${id}-pri"><option value="0"${!t.pri?" selected":""}>Normal</option><option value="1"${t.pri?" selected":""}>Important</option></select></label>
+      <label>Priority<select name="pri" id="${id}-pri"><option value="0"${!+t.pri?" selected":""}>Normal</option><option value="1"${+t.pri?" selected":""}>Important</option></select></label>
       <label>Repeat<select name="rep" id="${id}-rep"><option value="">Doesn't repeat</option>${Object.entries(REPEATS).map(([k,n])=>`<option value="${k}"${t.rep===k?" selected":""}>${n}</option>`).join("")}</select></label>
       <label class="full">Note<textarea name="note" id="${id}-note">${esc(t.note||"")}</textarea></label>
       <div class="acts"><button class="btn pri" data-a="save">Save</button>${inPop?`<button class="btn" data-a="cancel">Cancel</button>`:""}${t.due?`<button class="btn" data-a="cal">${isNative&&calLinks()[t.id]?"✓ In calendar · update":"Add to calendar"}</button>`:`<button class="btn" data-a="cal" hidden></button>`}${t.done||inPop?"":`<button class="btn" data-a="tmr">Move to tomorrow</button>`}${t.done?"":`<button class="btn" data-a="focus">Focus</button>`}${inPop?"":`<button class="btn warn" data-a="del">Delete</button>`}</div>
     </div>`;
 }
-function wireEditForm(f,t,close){
+function wireEditForm(f,t,close0){
+  const close=()=>{drafts.delete(t.id);close0()};
+  // remember every keystroke and pick, so a redraw puts them back instead of the saved values
+  const keep=()=>{const v=n=>f.querySelector(`[name=${n}]`).value,due=v("due");
+    drafts.set(t.id,{title:v("title"),cat:v("cat")==="__new"?t.cat:v("cat"),due:due?new Date(due).getTime():null,pri:+v("pri"),rep:v("rep")||null,note:v("note")})};
+  f.addEventListener("input",keep);f.addEventListener("change",keep);
   f.querySelector("[data-a=save]").onclick=()=>{
     const v=n=>f.querySelector(`[name=${n}]`).value;
     let cat=v("cat")==="__new"?titleCase(v("newcat")||"Inbox"):v("cat");
@@ -815,7 +824,7 @@ function wireEditForm(f,t,close){
   const tm=f.querySelector("[data-a=tmr]");if(tm)tm.onclick=()=>{close();snooze(t)};
   const fo=f.querySelector("[data-a=focus]");if(fo)fo.onclick=()=>{close();startFocus(t.id)};
   const de=f.querySelector("[data-a=del]");if(de)de.onclick=()=>{close();remove(t);toast({t:"Deleted",s:t.title,ttl:4000,undo:()=>save(t)})};
-  const ca=f.querySelector("[data-a=cancel]");if(ca)ca.onclick=()=>{popEdit=false;drawDayPop()};
+  const ca=f.querySelector("[data-a=cancel]");if(ca)ca.onclick=()=>{drafts.delete(t.id);popEdit=false;drawDayPop()};
   f.querySelector("[data-a=cal]").onclick=()=>exportICS([t]);
   const sel=f.querySelector("[name=cat]");sel.onchange=()=>{f.querySelector(".newcat").hidden=sel.value!=="__new"};
 }
@@ -1720,11 +1729,11 @@ initNativeShell({onShown:startSplash,onBack:()=>{
   if(!$("#sheet").hidden){closeSheet();return true}
   if(!$("#pop").hidden){if(popEdit){popEdit=false;drawDayPop()}else closeDayPop();return true}
   if(!$("#addSheet").hidden){closeAdd();return true}
-  if(openEdit){openEdit=null;render();return true}
+  if(openEdit){drafts.delete(openEdit);openEdit=null;render();return true}
   if(listOpen){closeList();return true}
   if(dict.open){closeDict();return true}
   if(picked){picked=null;render();return true}
-  if(openEdit){openEdit=null;render();return true}
+  if(openEdit){drafts.delete(openEdit);openEdit=null;render();return true}
   if(currentView===HOME&&tmDay){tmDay=null;render();return true}
   if(currentView===HOME&&tmCat){tmCat=null;render();return true}
   if(currentView!==HOME){setView(HOME);return true}
