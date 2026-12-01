@@ -206,6 +206,10 @@ if(window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform()){d
   </form>
   <div class="dict" id="dict" hidden aria-live="polite"></div>
   <div class="parse" id="parse"></div>
+  <div class="bill-row" id="billRow" hidden>
+    <label class="btn bill-b"><input type="file" accept="image/*" capture="environment" id="billCam" hidden>📷 Snap a bill</label>
+    <label class="btn bill-b"><input type="file" accept="image/*" id="billPick" hidden>🖼️ Bill from photos</label>
+  </div>
   <div class="chips cat-pick" id="catPick" role="group" aria-label="Category"></div>
 
   </div>

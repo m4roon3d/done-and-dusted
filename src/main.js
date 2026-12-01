@@ -28,6 +28,7 @@ import { pref, setPref } from "./prefs.js";
 import { loadAll, putTask, putTasks, deleteTask, clearTasks, migrateFromLocalStorage, requestPersist } from "./store.js";
 import { isNative, saveFile, haptic, initNativeShell, onResume } from "./platform.js";
 import { speak } from "./speak.js";
+import { parseBill, billTask } from "./bill.js";
 import { initNotifications, scheduleSync, webNotify, focusAlarm } from "./notify.js";
 import { remindersPanelHTML, wireRemindersPanel, openSheet, closeSheet, initSheet } from "./settings.js";
 
@@ -255,8 +256,9 @@ $("#addForm").addEventListener("submit",e=>{
   if(examples){examples=false;animIn=true}
   const nid=uid();lastAdded=nid;haptic();
   const br=$("#addForm button").getBoundingClientRect();burst(br.left+br.width/2,br.top+br.height/2,14,[tok(catVar(p.cat)),tok("--accent")],.7);
-  save({id:nid,title:titleCase(p.title),cat:p.cat,due:p.due,pri:p.pri,rep:p.rep||null,who:p.who||null,effort:p.effort||null,mins:p.mins||null,done:false,doneAt:null,createdAt:Date.now(),src:"manual"});
-  catPick=null;q.value="";q.dispatchEvent(new Event("input"));
+  const fromBill=billNote&&v===billNote.phrase.trim()?billNote:null; // added straight from a bill photo, as read
+  save({id:nid,title:titleCase(p.title),cat:p.cat,due:p.due,pri:p.pri,rep:p.rep||null,who:p.who||null,effort:p.effort||null,mins:p.mins||null,done:false,doneAt:null,createdAt:Date.now(),src:fromBill?"bill":"manual",note:fromBill?fromBill.note:(billNote&&billNote.note)||""});
+  billNote=null;catPick=null;q.value="";q.dispatchEvent(new Event("input"));
   toast({t:"Added",s:`${titleCase(p.title)}${p.due?" · "+fmtDue(p.due):""}${p.rep?" · repeats "+repLabel(p.rep).toLowerCase():""}`,ttl:2500});
   afterAdd();
 });
@@ -605,7 +607,32 @@ function hideSheet(id){const s=$(id);if(s.hidden)return;s.classList.remove("open
 function openAdd(focus=true,pre=""){ // pre: words to start with, e.g. "#Home" or "tomorrow", so the task lands where it was added
   haptic();if(!q.value.trim())catPick=null;if(pre&&!q.value.trim())q.value=" "+pre;q.dispatchEvent(new Event("input"));
   showSheet("#addSheet");if(focus)setTimeout(()=>{q.focus();if(pre)q.setSelectionRange(0,0)},60)}
-function closeAdd(){closeDict();hideSheet("#addSheet");q.blur()}
+function closeAdd(){closeDict();hideSheet("#addSheet");q.blur();billNote=null}
+/* ---------- Snap a bill: read the photo on the phone, fill in "Pay BESCOM ₹1,240 10 dec 10am #Bills" ---------- */
+let billNote=null;
+if(isNative)$("#billRow").hidden=false; // reading photos needs the phone's text reader
+async function photoB64(file){
+  const bmp=await createImageBitmap(file); // turns the photo the right way up
+  const k=Math.min(1,2000/Math.max(bmp.width,bmp.height)),c=document.createElement("canvas");
+  c.width=Math.round(bmp.width*k);c.height=Math.round(bmp.height*k);c.getContext("2d").drawImage(bmp,0,0,c.width,c.height);bmp.close?.();
+  return c.toDataURL("image/jpeg",.85).split(",")[1];
+}
+async function readBill(file){
+  if(!file)return;
+  toast({t:"Reading your bill…",s:"On this phone. Nothing is uploaded.",ttl:2500});
+  try{
+    const {registerPlugin}=await import("@capacitor/core");
+    const {text}=await registerPlugin("DDText").read({image:await photoB64(file)});
+    const b=parseBill(text,new Date());
+    if(!b.due&&b.amount==null){toast({t:"Couldn't find a date or amount",s:"Try again with the due date and amount clearly in the photo.",ttl:5000});return}
+    const {phrase,note}=billTask(b,new Date());
+    billNote={phrase,note};catPick=null;q.value=phrase;q.dispatchEvent(new Event("input"));
+    haptic("success");
+    toast({t:b.due?`Last date ${b.due.toLocaleDateString("en-IN",{day:"numeric",month:"short"})}`:"No last date found",s:b.due?"I'll remind you 2 days before. Check it and tap Add.":"Add a date if you like, then tap Add.",ttl:5000});
+    setTimeout(()=>q.focus(),100);
+  }catch(e){toast({t:"Couldn't read that photo",s:(e&&e.message)||"Try another one.",ttl:4500})}
+}
+["#billCam","#billPick"].forEach(id=>$(id).addEventListener("change",e=>{const f=e.target.files&&e.target.files[0];e.target.value="";readBill(f)}));
 function afterAdd(){closeAdd();if(currentView==="import")setView(HOME)}
 function openList(cat){filter=cat||"All";listOpen=true;animIn=true;showSheet("#listSheet");render()}
 function closeList(){listOpen=false;if(openEdit)drafts.delete(openEdit);openEdit=null;hideSheet("#listSheet")}

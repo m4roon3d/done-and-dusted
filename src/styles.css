@@ -1036,3 +1036,7 @@ html[data-easy="1"] .pop-acts .btn,html[data-easy="1"] .when-row .chip{min-heigh
 .ask-card b{font-size:1.1rem}
 .ask-card span{color:var(--muted);font-size:.92rem}
 .ask-acts{flex-direction:column;align-items:stretch}
+/* ---------- Snap a bill ---------- */
+.bill-row{display:flex;gap:8px;margin-top:10px}
+.bill-b{flex:1;justify-content:center;min-height:44px;font-weight:700;cursor:pointer}
+.bill-row[hidden]{display:none}
