@@ -1040,3 +1040,11 @@ html[data-easy="1"] .pop-acts .btn,html[data-easy="1"] .when-row .chip{min-heigh
 .bill-row{display:flex;gap:8px;margin-top:10px}
 .bill-b{flex:1;justify-content:center;min-height:44px;font-weight:700;cursor:pointer}
 .bill-row[hidden]{display:none}
+
+/* ---------- the alarm clock, faint, in the header beside the title ---------- */
+header{position:relative}
+header>*:not(#hclock){position:relative;z-index:1}
+#hclock{position:absolute;right:58px;top:-6px;width:150px;color:var(--accent);opacity:.16;transform:rotate(12deg);pointer-events:none;z-index:0}
+#hclock svg{display:block;width:100%;height:auto}
+@media print{#hclock{display:none}}
+main{position:relative;z-index:1} /* cards sit over the clock's feet, so it peeks out from behind them */
