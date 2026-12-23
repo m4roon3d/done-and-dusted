@@ -1,6 +1,6 @@
 {
   "name": "done-and-dusted",
-  "version": "1.13.1",
+  "version": "1.13.2",
   "private": true,
   "description": "Done & Dusted: plan it, do it, dust it. A task manager with Google Keep import, reminders, a RAG dashboard and week planning.",
   "type": "module",
@@ -20,6 +20,7 @@
     "@capacitor/app": "^8.1.2",
     "@capacitor/core": "^8.6.0",
     "@capacitor/filesystem": "^8.1.5",
+    "@capacitor/geolocation": "^8.2.7",
     "@capacitor/haptics": "^8.0.2",
     "@capacitor/ios": "^8.6.0",
     "@capacitor/local-notifications": "^8.3.1",
