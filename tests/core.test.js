@@ -225,3 +225,21 @@ Due date of premium Feb 28, 2027`;
   b = parseBill("blurry", now);
   assert.equal(billTask(b, now).phrase.startsWith("Pay"), true);
 });
+test("Indian languages: Hinglish, Kannada and Tamil days and times", async () => {
+  const { normaliseIndian, parseQuick } = await import("../src/core.js");
+  const at = (s) => { const d = new Date(parseQuick(s).due); return [d.getDay(), d.getHours(), d.getMinutes()]; };
+  assert.equal(normaliseIndian("kal shaam 5 baje dawai lena"), "tomorrow 5pm dawai lena");
+  assert.equal(normaliseIndian("subah 7 baje walk"), "7am walk");
+  assert.equal(normaliseIndian("5 baje shaam chai"), "5pm chai");
+  assert.equal(normaliseIndian("ನಾಳೆ ಸಂಜೆ 6 ಗಂಟೆಗೆ ಹಾಲು"), "tomorrow 6pm ಹಾಲು");
+  assert.equal(normaliseIndian("நாளை காலை 8 மணிக்கு மருந்து"), "tomorrow 8am மருந்து");
+  assert.equal(normaliseIndian("somvar ko kiraya dena"), "mon kiraya dena");
+  assert.equal(normaliseIndian("raat 12 baje"), "11:59pm");
+  // names written in capitals are left alone
+  assert.equal(normaliseIndian("Call Indu and Mani"), "Call Indu and Mani");
+  assert.equal(parseQuick("kal shaam 5 baje dawai lena").title, "dawai lena");
+  assert.equal(parseQuick("kal shaam 5 baje dawai lena").cat, "Health");
+  assert.equal(parseQuick("ನಾಳೆ ಹಾಲು ತರಬೇಕು").cat, "Shopping");
+  assert.equal(parseQuick("मम्मी को call करना").cat, "Personal");
+  assert.deepEqual(at("kal subah 10 baje bank").slice(1), [10, 0]);
+});

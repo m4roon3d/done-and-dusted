@@ -658,7 +658,7 @@ function sayDay(){haptic();speak(dayWords())}
 $("#sayDay").onclick=sayDay;
 $("#backHome").onclick=()=>{haptic();setView(HOME)};
 wireInfo($("#v-dash"),()=>render());
-infoText("add","Type or say it naturally. <b>#Home</b> picks a category, <b>fri 5pm</b> sets a time, <b>!</b> marks it important, <b>every monday</b> repeats it. Or tap a category below.");
+infoText("add","Type or say it naturally. <b>#Home</b> picks a category, <b>fri 5pm</b> sets a time, <b>!</b> marks it important, <b>every monday</b> repeats it. Hinglish, Kannada and Tamil work too: <b>kal shaam 5 baje</b>, <b>ನಾಳೆ ಸಂಜೆ 6 ಗಂಟೆಗೆ</b>, <b>நாளை காலை 8 மணிக்கு</b>. Or tap a category below.");
 let canDictate=false;
 dictationSupported().then(ok=>{micBtn.hidden=!ok;canDictate=ok;if(currentView!=="import")render()});
 micBtn.onclick=()=>{dict.listening?stopListening():startListening()};
