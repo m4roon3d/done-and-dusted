@@ -50,7 +50,22 @@ public class PlacePlugin extends Plugin {
     }
 
     @PluginMethod
-    public void access(PluginCall call) { JSObject o = new JSObject(); o.put("state", state()); call.resolve(o); }
+    public void access(PluginCall call) { JSObject o = new JSObject(); o.put("state", state()); o.put("services", servicesOn()); call.resolve(o); }
+
+    /** Is the phone's own Location switch on? */
+    private boolean servicesOn() {
+        android.location.LocationManager lm = (android.location.LocationManager) getContext().getSystemService(Context.LOCATION_SERVICE);
+        if (lm == null) return false;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) return lm.isLocationEnabled();
+        return lm.isProviderEnabled(android.location.LocationManager.GPS_PROVIDER) || lm.isProviderEnabled(android.location.LocationManager.NETWORK_PROVIDER);
+    }
+
+    /** Open the phone's Location settings, to switch Location on. */
+    @PluginMethod
+    public void openLocation(PluginCall call) {
+        getContext().startActivity(new Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        call.resolve();
+    }
 
     /** Ask for location (while using the app). "Allow all the time" can't be asked for in a dialog on
      *  Android 11+ (asking just opens settings and may never answer), so the app explains it and opens settings instead. */

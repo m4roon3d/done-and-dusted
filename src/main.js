@@ -30,7 +30,7 @@ import { isNative, saveFile, haptic, initNativeShell, onResume } from "./platfor
 import { speak } from "./speak.js";
 import { autoBackup } from "./autobackup.js";
 import { festivalPrep } from "./festivals.js";
-import { placesOn, places, placeById, placeByName, saveHere, syncPlaces, placeAccess, openPlaceSettings } from "./places.js";
+import { placesOn, places, placeById, placeByName, saveHere, syncPlaces, placeAccess, openPlaceSettings, placeStatus, openLocationSettings } from "./places.js";
 import { parseBill, billTask } from "./bill.js";
 import { initNotifications, scheduleSync, webNotify, focusAlarm } from "./notify.js";
 import { remindersPanelHTML, wireRemindersPanel, openSheet, closeSheet, initSheet } from "./settings.js";
@@ -376,14 +376,21 @@ function newPlaceFor(t){
   ovBody.innerHTML=`<div class="ov-top"><h2 id="ovTitle">📍 Save this place</h2><button class="btn sm" data-ovx>Cancel</button></div>
     <div class="sh"><p class="sh-sub">Name where you are now, like Home, Office or Market. You can use it for any task, or type <b>@market</b> when you add one.</p>
     <input class="pl-name" id="plName" placeholder="Market" maxlength="30" autocomplete="off">
-    <div class="fo-acts"><button class="btn pri" id="plSave">Save and remind me here</button></div></div>`;
+    <div class="fo-acts"><button class="btn pri" id="plSave">Save and remind me here</button></div>
+    <div class="pl-msg" id="plMsg" hidden></div></div>`;
+  const msg=ovBody.querySelector("#plMsg");
+  const tell=(text,code)=>{msg.hidden=false;msg.innerHTML=`<p>${esc(text)}</p><div class="acts">${code==="off"?`<button class="btn pri" data-pla="loc">Turn on Location</button>`:""}${code==="perm"||code==="always"?`<button class="btn pri" data-pla="app">Open app settings</button>`:""}</div>`;
+    msg.querySelectorAll("[data-pla]").forEach(x=>x.onclick=()=>x.dataset.pla==="loc"?openLocationSettings():openPlaceSettings())};
+  placeStatus().then(s=>{if(!s.services)tell("Location is switched off on this phone. Turn it on first.","off")});
+  document.addEventListener("visibilitychange",function v(){if(!ovBody.querySelector("#plMsg")){document.removeEventListener("visibilitychange",v);return}
+    if(document.visibilityState==="visible")placeStatus().then(s=>{if(s.services&&s.state!=="denied")msg.hidden=true})});
   const inp=ovBody.querySelector("#plName");setTimeout(()=>inp.focus(),80);
   const go=async()=>{
     const nm=inp.value.trim();if(!nm){inp.focus();return}
     const b=ovBody.querySelector("#plSave");b.disabled=true;b.textContent="Finding where you are…";
     try{const {place,state}=await saveHere(nm,m=>{b.textContent=m});closeOv();if(t)save({...t,place:place.id});haptic("success");
       toast(state==="granted"?{t:`📍 Saved ${place.name}`,s:t?`I'll remind you about "${t.title}" when you get here.`:"Use it on any task.",ttl:4500}:{...ALWAYS,t:`📍 Saved ${place.name}. One more step`})}
-    catch(e){b.disabled=false;b.textContent="Save and remind me here";toast({t:"Couldn't save the place",s:(e&&e.message)||"Is location turned on?",ttl:5000})}
+    catch(e){b.disabled=false;b.textContent="Try again";tell((e&&e.message)||"Couldn't find where you are.",e&&e.code)}
   };
   ovBody.querySelector("#plSave").onclick=go;inp.onkeydown=e=>{if(e.key==="Enter")go()};
 }

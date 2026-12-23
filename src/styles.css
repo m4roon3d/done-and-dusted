@@ -1063,3 +1063,5 @@ main{position:relative;z-index:1} /* cards sit over the clock's feet, so it peek
 .pl-name{width:100%;font:inherit;font-size:1.1rem;padding:12px 14px;border:1.5px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);margin:10px 0 14px}
 .pl-chip{gap:6px}
 .pl-x{border:0;background:none;color:var(--muted);font:inherit;cursor:pointer;padding:0 0 0 4px}
+.pl-msg{margin-top:12px;padding:12px 14px;border-radius:12px;background:color-mix(in srgb,var(--danger) 10%,var(--surface));border:1px solid color-mix(in srgb,var(--danger) 30%,var(--line))}
+.pl-msg p{margin:0 0 10px;color:var(--ink)}.pl-msg .acts:empty{display:none}
