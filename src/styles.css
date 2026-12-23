@@ -1048,3 +1048,4 @@ header>*:not(#hclock){position:relative;z-index:1}
 #hclock svg{display:block;width:100%;height:auto}
 @media print{#hclock{display:none}}
 main{position:relative;z-index:1} /* cards sit over the clock's feet, so it peeks out from behind them */
+.auto-list{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}

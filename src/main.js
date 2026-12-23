@@ -28,6 +28,7 @@ import { pref, setPref } from "./prefs.js";
 import { loadAll, putTask, putTasks, deleteTask, clearTasks, migrateFromLocalStorage, requestPersist } from "./store.js";
 import { isNative, saveFile, haptic, initNativeShell, onResume } from "./platform.js";
 import { speak } from "./speak.js";
+import { autoBackup } from "./autobackup.js";
 import { parseBill, billTask } from "./bill.js";
 import { initNotifications, scheduleSync, webNotify, focusAlarm } from "./notify.js";
 import { remindersPanelHTML, wireRemindersPanel, openSheet, closeSheet, initSheet } from "./settings.js";
@@ -69,6 +70,7 @@ async function initStore(){
     toast({t:"Storage is blocked",s:"This browser isn't letting the app save. Private windows often do this; open it in a normal window.",sticky:true});
   }
   loaded=true;afterLoad();
+  setTimeout(()=>autoBackup({cap}),4000); // weekly copy to the phone, after the app has settled
   persisted=await requestPersist();storageLabel();
 }
 function storageLabel(){
@@ -1845,7 +1847,7 @@ initNativeShell({onShown:startSplash,onBack:()=>{
   if(currentView!==HOME){setView(HOME);return true}
   return false;
 }});
-onResume(()=>{checkDue();syncOut()});
+onResume(()=>{checkDue();syncOut();autoBackup({cap})});
 if(!isNative&&"serviceWorker" in navigator&&import.meta.env.PROD){addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}))}
 {const h=location.hash.slice(1);if(h==="import")setView(h)} // app shortcuts
 document.body.dataset.view=currentView;initStore();render();
