@@ -1,9 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="ddw_bg">#1E2230</color>
-    <color name="ddw_ink">#F2EEE6</color>
-    <color name="ddw_muted">#A3A9B8</color>
-    <color name="ddw_line">#343A4B</color>
-    <color name="ddw_late">#FF7A6B</color>
+    <color name="ddw_bg">#181614</color>
+    <color name="ddw_row">#22201D</color>
+    <color name="ddw_ink">#F1EDE7</color>
+    <color name="ddw_muted">#ABA49A</color>
+    <color name="ddw_line">#312D29</color>
+    <color name="ddw_late">#D2765E</color>
+    <color name="ddw_soon">#D8B44E</color>
+    <color name="ddw_done">#8FBF88</color>
     <color name="ddw_accent">#F2B544</color>
 </resources>

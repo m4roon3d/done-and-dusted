@@ -6,7 +6,6 @@ import android.appwidget.AppWidgetProvider;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
-import android.graphics.Color;
 import android.net.Uri;
 import android.widget.RemoteViews;
 import org.json.JSONArray;
@@ -76,9 +75,8 @@ public class TodayWidget extends AppWidgetProvider {
             v.setTextViewText(WHEN[k], t.optString("when"));
             if (t.optBoolean("late")) v.setTextColor(WHEN[k], c.getColor(R.color.ddw_late));
             else v.setTextColor(WHEN[k], c.getColor(R.color.ddw_muted));
-            int col;
-            try { col = Color.parseColor(t.optString("color", "#E39A14")); } catch (Exception e) { col = Color.parseColor("#E39A14"); }
-            v.setTextColor(DOT[k], col);
+            // the stripe says how it's going, like the app's tiles: terracotta late, mustard due today
+            v.setInt(DOT[k], "setBackgroundColor", c.getColor(t.optBoolean("late") ? R.color.ddw_late : R.color.ddw_soon));
             Intent tick = new Intent(c, TodayWidget.class).setAction(TICK).putExtra("id", t.optString("id"))
                 .setData(Uri.parse("dd://tick/" + Uri.encode(t.optString("id"))));
             v.setOnClickPendingIntent(TICKS[k], PendingIntent.getBroadcast(c, 100 + k, tick, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));

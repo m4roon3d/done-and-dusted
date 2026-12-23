@@ -276,7 +276,8 @@ function widgetData(){
   const items=open.slice(0,5).map(t=>({id:t.id,title:(t.pri?"! ":"")+t.title,color:hexOf(tok(catVar(t.cat))),late:t.due<now,
     when:t.due<now?(t.due<t0?Math.max(1,Math.floor((now-t.due)/DAY)||1)+"d late":tf(t.due)):tf(t.due)}));
   const next=tasks.filter(t=>!t.done&&t.due&&t.due>=t0+DAY).sort((a,b)=>a.due-b.due)[0];
-  const sub=[today?`${today} due today`:"",late?`${late} overdue`:""].filter(Boolean).join(" · ")||"All clear";
+  const doneToday=tasks.filter(t=>t.done&&(t.doneAt||0)>=t0&&t.due&&t.due<t0+DAY).length;
+  const sub=[open.length+doneToday?`${doneToday} of ${open.length+doneToday} done today`:"",late?`${late} late`:""].filter(Boolean).join(" · ")||"All clear";
   return {head:new Date(now).toLocaleDateString("en-IN",{weekday:"long",day:"numeric",month:"short"}),sub,items,more:Math.max(0,open.length-5),
     empty:next?`Nothing due today 🎉  Next: ${next.title}, ${fmtDue(next.due)}`:"Nothing due today 🎉",day:t0};
 }
