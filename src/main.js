@@ -29,6 +29,7 @@ import { loadAll, putTask, putTasks, deleteTask, clearTasks, migrateFromLocalSto
 import { isNative, saveFile, haptic, initNativeShell, onResume } from "./platform.js";
 import { speak } from "./speak.js";
 import { autoBackup } from "./autobackup.js";
+import { festivalPrep } from "./festivals.js";
 import { parseBill, billTask } from "./bill.js";
 import { initNotifications, scheduleSync, webNotify, focusAlarm } from "./notify.js";
 import { remindersPanelHTML, wireRemindersPanel, openSheet, closeSheet, initSheet } from "./settings.js";
@@ -362,6 +363,26 @@ async function receiveList(code){
   };
 }
 window.addEventListener("hashchange",()=>checkShareHash());
+
+/* ---------- Festival prep: pick from Dusty's list and add in one tap ---------- */
+function openFestPrep(){
+  const fp=festivalPrep(Date.now(),pref("festPrep")||{});if(!fp)return;
+  const cat=fp.name.replace(/[^\p{L}\p{N} ]/gu,"").trim().split(" ").slice(0,2).join(" ");
+  openOv("share");
+  ovBody.innerHTML=`<div class="ov-top"><h2 id="ovTitle">${fp.icon} ${esc(fp.name)} prep</h2><button class="btn sm" data-ovx>Close</button></div>
+    <div class="sh"><p class="sh-sub">Untick anything you don't need. They go in a <b>${esc(cat)}</b> category.</p>
+    <div class="fp-list">${fp.items.map((x,i)=>`<label class="fp-row"><input type="checkbox" data-fp="${i}" checked><span><b>${esc(x.title)}</b><small>${esc(fmtDue(x.due))}</small></span></label>`).join("")}</div>
+    <div class="fo-acts"><button class="btn pri" id="fpAdd">Add ${fp.items.length} tasks</button></div></div>`;
+  const btn=ovBody.querySelector("#fpAdd"),boxes=[...ovBody.querySelectorAll("[data-fp]")];
+  ovBody.querySelector(".fp-list").onchange=()=>{const n=boxes.filter(b=>b.checked).length;btn.textContent=n?`Add ${n} task${n===1?"":"s"}`:"Nothing ticked";btn.disabled=!n};
+  btn.onclick=()=>{
+    const now=Date.now(),pick=boxes.filter(b=>b.checked).map(b=>fp.items[+b.dataset.fp]);
+    pick.forEach((x,i)=>save({id:uid(),title:x.title,cat,due:x.due,pri:0,rep:null,note:"",done:false,doneAt:null,createdAt:now+i,reminded:false,src:"festival"}));
+    setPref("festPrep",{...(pref("festPrep")||{}),[fp.key]:"added"});
+    closeOv();setView(HOME);tmCat=null;rain();haptic("success");
+    toast({t:`${fp.icon} ${pick.length} ${fp.name} task${pick.length===1?"":"s"} added`,s:"Happy festival from Dusty!",ttl:4500});
+  };
+}
 
 /* ---------- Ask someone: send one task on WhatsApp; their "done" ticks it off here ---------- */
 async function sendText(text,title){
@@ -969,6 +990,8 @@ addEventListener("resize",()=>{if(Math.abs(innerHeight-fillH)>120||innerWidth!==
 /* Notes that sit above the Task map on the home screen: getting started, backup, weekly dust-off, examples */
 function homeNotesHTML(){
   let h="";
+  const fp=pref("festivals")!==false&&!examples&&festivalPrep(Date.now(),pref("festPrep")||{});
+  if(fp)h+=`<div class="note fest-note" style="--d:0"><span><b>${fp.icon} ${esc(fp.name)} ${fp.days===0?"is today":fp.days===1?"is tomorrow":`is in ${fp.days} days`}.</b> Dusty has a prep list ready: ${fp.items.length} things.</span><span class="note-acts"><button id="fpSee">See the list</button><button id="fpNo">Not this time</button></span></div>`;
   if(!examples){const g=getDustedHTML();if(g)h+=g}
   if(dustOffDue()){const n=staleTasks().length;h+=`<div class="note dust-note" style="--d:0"><span>🧹 <b>Weekly dust-off.</b> ${n} tasks are gathering dust. Two minutes to sort them.</span><span class="note-acts"><button id="doGo">Start</button><button id="doLater">Not now</button></span></div>`}
   if(examples) h+=`<div class="note" style="--d:0"><span>These are example tasks so you can see how Done &amp; Dusted works. They vanish when you add a task or import from Keep.</span><span class="note-acts"><button id="goFresh">Start fresh</button><button id="goImp">Import from Keep</button></span></div>`;
@@ -976,6 +999,8 @@ function homeNotesHTML(){
 }
 function wireHomeNotes(el){
   wireOnboard(el);
+  const fs=el.querySelector("#fpSee");if(fs)fs.onclick=openFestPrep;
+  const fn=el.querySelector("#fpNo");if(fn)fn.onclick=()=>{const fp=festivalPrep(Date.now(),pref("festPrep")||{});if(fp)setPref("festPrep",{...(pref("festPrep")||{}),[fp.key]:"no"});haptic();render()};
   const gi=el.querySelector("#goImp");if(gi)gi.onclick=()=>setView("import");
   if(el.querySelector("#doGo")){el.querySelector("#doGo").onclick=startDust;el.querySelector("#doLater").onclick=()=>{setPref("dustSkip",sod(Date.now()).getTime());render()}}
 }

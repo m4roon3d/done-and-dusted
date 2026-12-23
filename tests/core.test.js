@@ -243,3 +243,15 @@ test("Indian languages: Hinglish, Kannada and Tamil days and times", async () =>
   assert.equal(parseQuick("मम्मी को call करना").cat, "Personal");
   assert.deepEqual(at("kal subah 10 baje bank").slice(1), [10, 0]);
 });
+test("festival prep: a ready list a week before, dates never in the past", async () => {
+  const { festivalPrep } = await import("../src/festivals.js");
+  const now = new Date(2026, 11, 23, 9, 20).getTime(); // 2 days before Christmas
+  const p = festivalPrep(now);
+  assert.equal(p.name, "Christmas"); assert.equal(p.days, 2);
+  assert.ok(p.items.length >= 4);
+  assert.ok(p.items.every((i) => i.due >= now && i.due < new Date(2026, 11, 26).getTime()));
+  assert.ok(p.items.some((i) => /Banks are shut/.test(i.title))); // Christmas is a gazetted holiday
+  assert.equal(festivalPrep(now, { [p.key]: true })?.name ?? null, null); // waved off: nothing else this week
+  const jan = festivalPrep(new Date(2027, 0, 9, 8).getTime());
+  assert.equal(jan.name, "Makar Sankranti");
+});

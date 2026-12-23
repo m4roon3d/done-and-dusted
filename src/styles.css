@@ -1049,3 +1049,10 @@ header>*:not(#hclock){position:relative;z-index:1}
 @media print{#hclock{display:none}}
 main{position:relative;z-index:1} /* cards sit over the clock's feet, so it peeks out from behind them */
 .auto-list{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+/* ---------- festival prep ---------- */
+.fest-note{background:color-mix(in srgb,var(--accent) 12%,var(--surface));border-color:color-mix(in srgb,var(--accent) 40%,var(--line))}
+.fp-list{display:grid;gap:8px;margin:10px 0 14px}
+.fp-row{display:flex;gap:12px;align-items:center;padding:10px 12px;border:1.5px solid var(--line);border-radius:12px;background:var(--surface);cursor:pointer}
+.fp-row input{width:22px;height:22px;accent-color:var(--accent);flex:none}
+.fp-row span{display:grid;gap:2px;text-align:left}
+.fp-row small{color:var(--muted)}
