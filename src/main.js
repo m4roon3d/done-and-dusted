@@ -30,7 +30,7 @@ import { isNative, saveFile, haptic, initNativeShell, onResume } from "./platfor
 import { speak } from "./speak.js";
 import { autoBackup } from "./autobackup.js";
 import { festivalPrep } from "./festivals.js";
-import { placesOn, places, placeById, placeByName, saveHere, syncPlaces, askPlaceAccess, placeAccess, openPlaceSettings } from "./places.js";
+import { placesOn, places, placeById, placeByName, saveHere, syncPlaces, placeAccess, openPlaceSettings } from "./places.js";
 import { parseBill, billTask } from "./bill.js";
 import { initNotifications, scheduleSync, webNotify, focusAlarm } from "./notify.js";
 import { remindersPanelHTML, wireRemindersPanel, openSheet, closeSheet, initSheet } from "./settings.js";
@@ -381,7 +381,7 @@ function newPlaceFor(t){
   const go=async()=>{
     const nm=inp.value.trim();if(!nm){inp.focus();return}
     const b=ovBody.querySelector("#plSave");b.disabled=true;b.textContent="Finding where you are…";
-    try{const {place,state}=await saveHere(nm);closeOv();if(t)save({...t,place:place.id});haptic("success");
+    try{const {place,state}=await saveHere(nm,m=>{b.textContent=m});closeOv();if(t)save({...t,place:place.id});haptic("success");
       toast(state==="granted"?{t:`📍 Saved ${place.name}`,s:t?`I'll remind you about "${t.title}" when you get here.`:"Use it on any task.",ttl:4500}:{...ALWAYS,t:`📍 Saved ${place.name}. One more step`})}
     catch(e){b.disabled=false;b.textContent="Save and remind me here";toast({t:"Couldn't save the place",s:(e&&e.message)||"Is location turned on?",ttl:5000})}
   };

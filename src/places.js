@@ -12,21 +12,41 @@ export const places = () => pref("places") || [];
 export const placeById = (id) => places().find((p) => p.id === id) || null;
 export const placeByName = (name) => { const n = String(name).toLowerCase().replace(/[-_]/g, " "); return places().find((p) => p.name.toLowerCase() === n) || null; };
 
-export async function placeAccess() { if (!on) return "unsupported"; try { return (await (await plugin()).access()).state; } catch { return "denied"; } }
-export async function askPlaceAccess() { if (!on) return "unsupported"; try { return (await (await plugin()).ask()).state; } catch { return "denied"; } }
-export async function openPlaceSettings() { try { await (await plugin()).openSettings(); } catch {} }
 const within = (p, ms, msg) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error(msg)), ms))]);
+const geo = async () => (await import("@capacitor/geolocation")).Geolocation;
+
+// Whether reminders can fire with the app closed ("granted" = Allow all the time). Never waits more than 5s.
+export async function placeAccess() { if (!on) return "unsupported"; try { return (await within((await plugin()).access(), 5000, "slow")).state; } catch { return "denied"; } }
+export async function openPlaceSettings() { try { await within((await plugin()).openSettings(), 5000, "slow"); } catch {} }
+
+// Where the phone is now, using Capacitor's own location plugin. Every step has a time limit, so it can't hang.
+async function hereNow(step) {
+  const G = await geo();
+  let perm = await within(G.checkPermissions(), 8000, "Couldn't check location permission.").catch(() => ({ location: "prompt" }));
+  if (perm.location !== "granted" && perm.coarseLocation !== "granted") {
+    step && step("Allow location…");
+    perm = await within(G.requestPermissions({ permissions: ["location", "coarseLocation"] }), 60000, "No answer to the location question.");
+    if (perm.location !== "granted" && perm.coarseLocation !== "granted") throw new Error("Allow location for Done & Dusted in the phone's settings, then try again.");
+  }
+  step && step("Finding where you are…");
+  const off = (e) => /not enabled|disabled|location services/i.test((e && e.message) || "");
+  try {
+    return (await within(G.getCurrentPosition({ enableHighAccuracy: true, timeout: 12000, maximumAge: 120000 }), 15000, "slow")).coords;
+  } catch (e) {
+    if (off(e)) throw new Error("Location is turned off on this phone. Turn it on from the quick settings and try again.");
+    try { return (await within(G.getCurrentPosition({ enableHighAccuracy: false, timeout: 10000, maximumAge: 600000 }), 12000, "slow")).coords; }
+    catch (e2) { throw new Error(off(e2) ? "Location is turned off on this phone. Turn it on from the quick settings and try again." : "Couldn't find where you are. Try near a window, or outdoors."); }
+  }
+}
 
 // Save where the phone is now under a name; replaces a place with the same name.
-export async function saveHere(name) {
-  const st = await askPlaceAccess();
-  if (st === "denied") throw new Error("Allow location for Done & Dusted to save places.");
-  const h = await within((await plugin()).here(), 20000, "Couldn't find where you are. Try near a window, or outdoors.");
+export async function saveHere(name, step) {
+  const c = await hereNow(step);
   const nm = String(name).trim().replace(/\s+/g, " ").slice(0, 30) || "Here";
   const list = places().filter((p) => p.name.toLowerCase() !== nm.toLowerCase());
-  const p = { id: "pl" + Date.now().toString(36), name: nm, lat: h.lat, lng: h.lng, r: 150 };
+  const p = { id: "pl" + Date.now().toString(36), name: nm, lat: c.latitude, lng: c.longitude, r: 150 };
   setPref("places", [...list, p]);
-  return { place: p, state: st };
+  return { place: p, state: await placeAccess() };
 }
 export function removePlace(id) { setPref("places", places().filter((p) => p.id !== id)); }
 
