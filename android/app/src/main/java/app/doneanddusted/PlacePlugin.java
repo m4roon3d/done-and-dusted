@@ -52,37 +52,52 @@ public class PlacePlugin extends Plugin {
     @PluginMethod
     public void access(PluginCall call) { JSObject o = new JSObject(); o.put("state", state()); call.resolve(o); }
 
-    /** Ask for location, then (Android 10+) "Allow all the time", one step after the other as Android requires. */
+    /** Ask for location (while using the app). "Allow all the time" can't be asked for in a dialog on
+     *  Android 11+ (asking just opens settings and may never answer), so the app explains it and opens settings instead. */
     @PluginMethod
     public void ask(PluginCall call) {
         if (getPermissionState("location") != PermissionState.GRANTED) { requestPermissionForAlias("location", call, "afterLocation"); return; }
-        afterLocation(call);
-    }
-
-    @PermissionCallback
-    private void afterLocation(PluginCall call) {
-        if (getPermissionState("location") != PermissionState.GRANTED) { access(call); return; }
-        if (needsBackground() && getPermissionState("background") != PermissionState.GRANTED) { requestPermissionForAlias("background", call, "afterBackground"); return; }
         access(call);
     }
 
     @PermissionCallback
-    private void afterBackground(PluginCall call) { access(call); }
+    private void afterLocation(PluginCall call) { access(call); }
 
-    /** Where the phone is now: { lat, lng, accuracy }. */
+    /** Open this app's page in Android settings (Permissions › Location › Allow all the time). */
+    @PluginMethod
+    public void openSettings(PluginCall call) {
+        Intent i = new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + getContext().getPackageName()))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        getContext().startActivity(i);
+        call.resolve();
+    }
+
+    /** Where the phone is now: { lat, lng, accuracy }. A recent known position if there is one (instant),
+     *  else a fresh fix that gives up after 15 seconds instead of waiting for GPS forever indoors. */
     @SuppressLint("MissingPermission")
     @PluginMethod
     public void here(PluginCall call) {
         if (getPermissionState("location") != PermissionState.GRANTED) { call.reject("Location is off for Done & Dusted"); return; }
-        LocationServices.getFusedLocationProviderClient(getContext())
-            .getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, null)
-            .addOnSuccessListener(loc -> {
-                if (loc == null) { call.reject("Couldn't find where you are. Is location turned on?"); return; }
-                JSObject o = new JSObject();
-                o.put("lat", loc.getLatitude()); o.put("lng", loc.getLongitude()); o.put("accuracy", loc.getAccuracy());
-                call.resolve(o);
-            })
-            .addOnFailureListener(e -> call.reject("Couldn't find where you are"));
+        android.location.LocationManager lm = (android.location.LocationManager) getContext().getSystemService(Context.LOCATION_SERVICE);
+        boolean on = lm != null && (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P ? lm.isLocationEnabled()
+            : lm.isProviderEnabled(android.location.LocationManager.GPS_PROVIDER) || lm.isProviderEnabled(android.location.LocationManager.NETWORK_PROVIDER));
+        if (!on) { call.reject("Location is turned off on this phone. Turn it on from the quick settings and try again."); return; }
+        com.google.android.gms.location.FusedLocationProviderClient fc = LocationServices.getFusedLocationProviderClient(getContext());
+        fc.getLastLocation().addOnCompleteListener(t -> {
+            android.location.Location last = t.isSuccessful() ? t.getResult() : null;
+            if (last != null && System.currentTimeMillis() - last.getTime() < 120000 && last.getAccuracy() < 150) { send(call, last); return; }
+            com.google.android.gms.location.CurrentLocationRequest req = new com.google.android.gms.location.CurrentLocationRequest.Builder()
+                .setPriority(Priority.PRIORITY_HIGH_ACCURACY).setDurationMillis(15000).setMaxUpdateAgeMillis(60000).build();
+            fc.getCurrentLocation(req, null)
+                .addOnSuccessListener(loc -> { if (loc != null) send(call, loc); else if (last != null) send(call, last); else call.reject("Couldn't find where you are. Try near a window, or outdoors."); })
+                .addOnFailureListener(e -> { if (last != null) send(call, last); else call.reject("Couldn't find where you are"); });
+        });
+    }
+
+    private static void send(PluginCall call, android.location.Location loc) {
+        JSObject o = new JSObject();
+        o.put("lat", loc.getLatitude()); o.put("lng", loc.getLongitude()); o.put("accuracy", loc.getAccuracy());
+        call.resolve(o);
     }
 
     /** Replace every watched place with this list: [{ id, lat, lng, radius, title, place }]. */
