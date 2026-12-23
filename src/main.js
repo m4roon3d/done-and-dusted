@@ -30,7 +30,7 @@ import { isNative, saveFile, haptic, initNativeShell, onResume } from "./platfor
 import { speak } from "./speak.js";
 import { autoBackup } from "./autobackup.js";
 import { festivalPrep } from "./festivals.js";
-import { placesOn, places, placeById, placeByName, saveHere, syncPlaces, askPlaceAccess } from "./places.js";
+import { placesOn, places, placeById, placeByName, saveHere, syncPlaces, askPlaceAccess, placeAccess, openPlaceSettings } from "./places.js";
 import { parseBill, billTask } from "./bill.js";
 import { initNotifications, scheduleSync, webNotify, focusAlarm } from "./notify.js";
 import { remindersPanelHTML, wireRemindersPanel, openSheet, closeSheet, initSheet } from "./settings.js";
@@ -370,6 +370,7 @@ async function receiveList(code){
 window.addEventListener("hashchange",()=>checkShareHash());
 
 /* ---------- Places: save where you are, remind there ---------- */
+const ALWAYS={t:"One more step: Allow all the time",s:"So reminders come with the app closed: Permissions › Location › Allow all the time.",ttl:10000,actions:[["Open settings",()=>openPlaceSettings(),"go"]]};
 function newPlaceFor(t){
   openOv("share");
   ovBody.innerHTML=`<div class="ov-top"><h2 id="ovTitle">📍 Save this place</h2><button class="btn sm" data-ovx>Cancel</button></div>
@@ -381,8 +382,7 @@ function newPlaceFor(t){
     const nm=inp.value.trim();if(!nm){inp.focus();return}
     const b=ovBody.querySelector("#plSave");b.disabled=true;b.textContent="Finding where you are…";
     try{const {place,state}=await saveHere(nm);closeOv();if(t)save({...t,place:place.id});haptic("success");
-      toast(state==="granted"?{t:`📍 Saved ${place.name}`,s:t?`I'll remind you about "${t.title}" when you get here.`:"Use it on any task.",ttl:4500}
-        :{t:`📍 Saved ${place.name}`,s:"Set location to 'Allow all the time' for Done & Dusted, so reminders work with the app closed.",ttl:7000})}
+      toast(state==="granted"?{t:`📍 Saved ${place.name}`,s:t?`I'll remind you about "${t.title}" when you get here.`:"Use it on any task.",ttl:4500}:{...ALWAYS,t:`📍 Saved ${place.name}. One more step`})}
     catch(e){b.disabled=false;b.textContent="Save and remind me here";toast({t:"Couldn't save the place",s:(e&&e.message)||"Is location turned on?",ttl:5000})}
   };
   ovBody.querySelector("#plSave").onclick=go;inp.onkeydown=e=>{if(e.key==="Enter")go()};
@@ -1595,7 +1595,7 @@ $("#pop").addEventListener("click",e=>{
     const act=tp.dataset.tp,now=Date.now();
     if(act==="ask"){askSomeone(t);return}
     if(act.startsWith("pl:")){const id=act.slice(3),on=t.place===id;save({...t,place:on?null:id});haptic();
-      if(!on)askPlaceAccess().then(st=>toast(st==="granted"?{t:`📍 I'll remind you at ${placeById(id)?.name}`,s:t.title,ttl:3500}:{t:"Almost there",s:"Set location to 'Allow all the time' for Done & Dusted, so reminders work with the app closed.",ttl:7000}));
+      if(!on)placeAccess().then(st=>toast(st==="granted"?{t:`📍 I'll remind you at ${placeById(id)?.name}`,s:t.title,ttl:3500}:ALWAYS));
       return}
     if(act==="plnew"){newPlaceFor(t);return}
     if(act==="tell"){tellDone(t.askOf);return}

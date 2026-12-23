@@ -14,12 +14,14 @@ export const placeByName = (name) => { const n = String(name).toLowerCase().repl
 
 export async function placeAccess() { if (!on) return "unsupported"; try { return (await (await plugin()).access()).state; } catch { return "denied"; } }
 export async function askPlaceAccess() { if (!on) return "unsupported"; try { return (await (await plugin()).ask()).state; } catch { return "denied"; } }
+export async function openPlaceSettings() { try { await (await plugin()).openSettings(); } catch {} }
+const within = (p, ms, msg) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error(msg)), ms))]);
 
 // Save where the phone is now under a name; replaces a place with the same name.
 export async function saveHere(name) {
   const st = await askPlaceAccess();
   if (st === "denied") throw new Error("Allow location for Done & Dusted to save places.");
-  const h = await (await plugin()).here();
+  const h = await within((await plugin()).here(), 20000, "Couldn't find where you are. Try near a window, or outdoors.");
   const nm = String(name).trim().replace(/\s+/g, " ").slice(0, 30) || "Here";
   const list = places().filter((p) => p.name.toLowerCase() !== nm.toLowerCase());
   const p = { id: "pl" + Date.now().toString(36), name: nm, lat: h.lat, lng: h.lng, r: 150 };
