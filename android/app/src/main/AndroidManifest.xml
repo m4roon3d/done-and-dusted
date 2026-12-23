@@ -36,6 +36,12 @@
 
         <!-- ask Play services to fetch the bill-reading model when the app is installed, so it's ready offline -->
         <meta-data android:name="com.google.mlkit.vision.DEPENDENCIES" android:value="ocr" />
+        <receiver android:name=".PlaceReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
         <receiver android:name=".TodayWidget" android:exported="false" android:label="@string/ddw_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
@@ -57,6 +63,11 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- to take a photo of a bill from inside the app -->
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- place reminders: where you are, also with the app closed; and set them up again after a restart -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <!-- Android 11+ only lets the app see the phone's text-to-speech voice if it says it wants one -->
     <queries>

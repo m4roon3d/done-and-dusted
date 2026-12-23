@@ -53,6 +53,8 @@ dependencies {
     // reads the words on a photo of a bill, on the phone. The reading model comes from Google Play services
     // (fetched once, then offline) instead of inside the app, which would make the APK about 40 MB bigger.
     implementation 'com.google.android.gms:play-services-mlkit-text-recognition:19.0.1'
+    // "remind me when I get there": the phone watches saved places (geofences), with the app closed too
+    implementation 'com.google.android.gms:play-services-location:21.3.0'
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"

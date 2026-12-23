@@ -6,6 +6,7 @@ import { pref, setPref } from "./prefs.js";
 import { LOOKS, PAPERS, paperId, setPaper, setLook, setAutoNight, effectiveLook, applyLook } from "./theme.js";
 import { makeBackup, readBackup, restore, countTasks, isPersisted, requestPersist } from "./store.js";
 import { autoOn, autoBackup, listAutoBackups, readAutoBackup, AUTO_DIR } from "./autobackup.js";
+import { placesOn, places, removePlace } from "./places.js";
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -154,6 +155,10 @@ async function drawSheet() {
       ${pref("alerts") && perm === "prompt" ? `<button class="btn pri" id="sRemOn">${isNative ? "Allow phone notifications" : "Allow browser notifications"}</button>` : ""}
       ${pref("alerts") && isNative && platform === "android" && perm === "granted" && exact !== "granted" ? `<button class="btn" id="sExact">Allow exact alarms</button>` : ""}
     </section>
+    ${placesOn() ? `<section class="sset">
+      <h3>Places${hint("Places you've saved for reminders. In a task, tap 📍 to be reminded when you get there, or type @market when you add one. Remove a place here; its tasks keep their dates.")}</h3>
+      ${places().length ? `<div class="auto-list">${places().map((p) => `<span class="chip pl-chip">📍 ${esc(p.name)} <button class="pl-x" data-plx="${esc(p.id)}" aria-label="Remove ${esc(p.name)}">✕</button></span>`).join("")}</div>` : `<p class="rem-p">No places yet. Open a task and tap <b>＋ Where I am now</b>.</p>`}
+    </section>` : ""}
     <section class="sset">
       <h3>Import${hint("Bring in your Google Keep notes, or paste a list, and they become tasks.")}</h3>
       <div class="acts"><button class="btn" id="sImport">Import from Google Keep</button></div>
@@ -217,6 +222,7 @@ async function drawSheet() {
   if (b("sExact")) b("sExact").onclick = async () => { exact = await openExactAlarmSetting(); drawSheet(); };
   b("sBackup").onclick = doBackup;
   b("sRestore").onclick = () => $("#restoreFile").click();
+  document.querySelectorAll("#sheetBody [data-plx]").forEach((x) => x.onclick = () => { removePlace(x.dataset.plx); haptic(); app.placesChanged(); redraw(); });
   if (b("swAuto")) b("swAuto").onchange = async (e) => {
     setPref("autoBackup", e.target.checked); haptic();
     if (e.target.checked) { const r = await autoBackup({ force: true, cap: app.getCap() }); if (r) app.toast({ t: "Backed up ✓", s: `${r.count} tasks saved to Documents › ${AUTO_DIR}`, ttl: 4000 }); }
@@ -312,6 +318,7 @@ async function doRestore(mode) {
     const r = pendingRestore;
     await restore(r.tasks, mode);
     if (r.settings?.cap) app.setCap(r.settings.cap);
+    if (Array.isArray(r.settings?.places) && !(pref("places") || []).length) setPref("places", r.settings.places); // saved places come back too
     pendingRestore = null;
     await app.reload();
     haptic("success");

@@ -30,6 +30,7 @@ import { isNative, saveFile, haptic, initNativeShell, onResume } from "./platfor
 import { speak } from "./speak.js";
 import { autoBackup } from "./autobackup.js";
 import { festivalPrep } from "./festivals.js";
+import { placesOn, places, placeById, placeByName, saveHere, syncPlaces, askPlaceAccess } from "./places.js";
 import { parseBill, billTask } from "./bill.js";
 import { initNotifications, scheduleSync, webNotify, focusAlarm } from "./notify.js";
 import { remindersPanelHTML, wireRemindersPanel, openSheet, closeSheet, initSheet } from "./settings.js";
@@ -72,6 +73,7 @@ async function initStore(){
   }
   loaded=true;afterLoad();
   setTimeout(()=>autoBackup({cap}),4000); // weekly copy to the phone, after the app has settled
+  setTimeout(()=>syncPlaces(tasks),2500);
   persisted=await requestPersist();storageLabel();
 }
 function storageLabel(){
@@ -229,6 +231,8 @@ function parseAdd(v){
     }
   }
   if(catPick){p.cat=catPick;p.catGuessed=false}
+  // "@market" or "@home": a saved place, for a reminder when you get there
+  p.title=p.title.replace(/(^|\s)@([\p{L}\p{N}_-]+)/u,(m,a,nm)=>{const pl=placeByName(nm);if(!pl)return m;p.place=pl.id;return a}).replace(/\s+/g," ").trim();
   return p;
 }
 function catPickHTML(p){
@@ -250,7 +254,7 @@ q.addEventListener("input",()=>{
   if(!v){$("#parse").innerHTML=parseHint();drawCatPick(catPick?{cat:catPick}:null);return}
   const p=parseAdd(v);drawCatPick(p);
   $("#parse").innerHTML=`<span class="pchip" style="color:${cc(p.cat)}">● ${esc(p.cat)}${p.catGuessed?(p.cat==="Inbox"?" (pick one below)":" (guessed)"):""}</span>`+
-   (p.due?`<span class="pchip">⏰ ${esc(fmtDue(p.due))}</span>`:`<span class="pchip">No date</span>`)+(p.rep?`<span class="pchip">↻ ${esc(repLabel(p.rep))}</span>`:"")+(p.pri?`<span class="pchip" style="color:var(--danger)">Important</span>`:"")+(p.who?`<span class="pchip">👤 ${esc(p.who)}</span>`:"")+(p.effort?`<span class="pchip">${p.effort==="quick"?"⚡ Quick":"⛰ Big"}${p.mins?" · "+fmtMins(p.mins):""}</span>`:p.mins?`<span class="pchip">⏱ ${fmtMins(p.mins)}</span>`:"");
+   (p.due?`<span class="pchip">⏰ ${esc(fmtDue(p.due))}</span>`:`<span class="pchip">No date</span>`)+(p.rep?`<span class="pchip">↻ ${esc(repLabel(p.rep))}</span>`:"")+(p.pri?`<span class="pchip" style="color:var(--danger)">Important</span>`:"")+(p.who?`<span class="pchip">👤 ${esc(p.who)}</span>`:"")+(p.place?`<span class="pchip">📍 ${esc(placeById(p.place)?.name||"")}</span>`:"")+(p.effort?`<span class="pchip">${p.effort==="quick"?"⚡ Quick":"⛰ Big"}${p.mins?" · "+fmtMins(p.mins):""}</span>`:p.mins?`<span class="pchip">⏱ ${fmtMins(p.mins)}</span>`:"");
 });
 $("#addForm").addEventListener("submit",e=>{
   e.preventDefault();const v=q.value.trim();
@@ -260,14 +264,14 @@ $("#addForm").addEventListener("submit",e=>{
   const nid=uid();lastAdded=nid;haptic();
   const br=$("#addForm button").getBoundingClientRect();burst(br.left+br.width/2,br.top+br.height/2,14,[tok(catVar(p.cat)),tok("--accent")],.7);
   const fromBill=billNote&&v===billNote.phrase.trim()?billNote:null; // added straight from a bill photo, as read
-  save({id:nid,title:titleCase(p.title),cat:p.cat,due:p.due,pri:p.pri,rep:p.rep||null,who:p.who||null,effort:p.effort||null,mins:p.mins||null,done:false,doneAt:null,createdAt:Date.now(),src:fromBill?"bill":"manual",note:fromBill?fromBill.note:(billNote&&billNote.note)||""});
+  save({id:nid,title:titleCase(p.title),cat:p.cat,due:p.due,pri:p.pri,rep:p.rep||null,who:p.who||null,effort:p.effort||null,mins:p.mins||null,done:false,doneAt:null,createdAt:Date.now(),src:fromBill?"bill":"manual",note:fromBill?fromBill.note:(billNote&&billNote.note)||"",place:p.place||null});
   billNote=null;catPick=null;q.value="";q.dispatchEvent(new Event("input"));
   toast({t:"Added",s:`${titleCase(p.title)}${p.due?" · "+fmtDue(p.due):""}${p.rep?" · repeats "+repLabel(p.rep).toLowerCase():""}`,ttl:2500});
   afterAdd();
 });
 
 /* ---------- keep the phone's reminders and the home-screen widget in step ---------- */
-function syncOut(){scheduleSync(view);pushWidget(widgetData);calSyncSoon()}
+function syncOut(){scheduleSync(view);pushWidget(widgetData);calSyncSoon();syncPlaces(tasks)}
 const hexOf=(()=>{let cx=null;return c=>{try{cx=cx||document.createElement("canvas").getContext("2d");cx.fillStyle="#E39A14";cx.fillStyle=c;return cx.fillStyle}catch{return "#E39A14"}}})();
 function widgetData(){
   const now=Date.now(),t0=sod(now).getTime(),open=tasks.filter(t=>!t.done&&t.due&&t.due<t0+DAY).sort((a,b)=>a.due-b.due);
@@ -364,6 +368,25 @@ async function receiveList(code){
   };
 }
 window.addEventListener("hashchange",()=>checkShareHash());
+
+/* ---------- Places: save where you are, remind there ---------- */
+function newPlaceFor(t){
+  openOv("share");
+  ovBody.innerHTML=`<div class="ov-top"><h2 id="ovTitle">📍 Save this place</h2><button class="btn sm" data-ovx>Cancel</button></div>
+    <div class="sh"><p class="sh-sub">Name where you are now, like Home, Office or Market. You can use it for any task, or type <b>@market</b> when you add one.</p>
+    <input class="pl-name" id="plName" placeholder="Market" maxlength="30" autocomplete="off">
+    <div class="fo-acts"><button class="btn pri" id="plSave">Save and remind me here</button></div></div>`;
+  const inp=ovBody.querySelector("#plName");setTimeout(()=>inp.focus(),80);
+  const go=async()=>{
+    const nm=inp.value.trim();if(!nm){inp.focus();return}
+    const b=ovBody.querySelector("#plSave");b.disabled=true;b.textContent="Finding where you are…";
+    try{const {place,state}=await saveHere(nm);closeOv();if(t)save({...t,place:place.id});haptic("success");
+      toast(state==="granted"?{t:`📍 Saved ${place.name}`,s:t?`I'll remind you about "${t.title}" when you get here.`:"Use it on any task.",ttl:4500}
+        :{t:`📍 Saved ${place.name}`,s:"Set location to 'Allow all the time' for Done & Dusted, so reminders work with the app closed.",ttl:7000})}
+    catch(e){b.disabled=false;b.textContent="Save and remind me here";toast({t:"Couldn't save the place",s:(e&&e.message)||"Is location turned on?",ttl:5000})}
+  };
+  ovBody.querySelector("#plSave").onclick=go;inp.onkeydown=e=>{if(e.key==="Enter")go()};
+}
 
 /* ---------- Festival prep: pick from Dusty's list and add in one tap ---------- */
 function openFestPrep(){
@@ -1571,6 +1594,10 @@ $("#pop").addEventListener("click",e=>{
     const t=view().find(x=>x.id===tmTask);if(!t)return;
     const act=tp.dataset.tp,now=Date.now();
     if(act==="ask"){askSomeone(t);return}
+    if(act.startsWith("pl:")){const id=act.slice(3),on=t.place===id;save({...t,place:on?null:id});haptic();
+      if(!on)askPlaceAccess().then(st=>toast(st==="granted"?{t:`📍 I'll remind you at ${placeById(id)?.name}`,s:t.title,ttl:3500}:{t:"Almost there",s:"Set location to 'Allow all the time' for Done & Dusted, so reminders work with the app closed.",ttl:7000}));
+      return}
+    if(act==="plnew"){newPlaceFor(t);return}
     if(act==="tell"){tellDone(t.askOf);return}
     if(act==="edit"){popEdit=true;haptic();drawDayPop();setTimeout(()=>$("#popBody [name=title]")?.focus(),60);return}
     if(act==="undo"){save({...t,done:false,doneAt:null});haptic();return}
@@ -1603,6 +1630,7 @@ function taskPopHTML(t){ // pop-up for one task, opened from the task map: finis
       <label class="chip pick">Pick a day<input type="date" id="tpDay" min="${toLocalInput(t0).slice(0,10)}" value="${t.due?toLocalInput(t.due).slice(0,10):""}"></label></div>`}
     <div class="rv-acts pop-acts">${t.done?`<button class="btn pri" data-tp="undo">Not done</button>`:`<button class="btn pri big" data-tp="done">✓ Done</button>`}
       <button class="btn" data-tp="edit">Edit</button><button class="btn warn" data-tp="del">Delete</button></div>
+    ${t.done||!placesOn()?"":`<div class="place-row"><span class="when-k">📍 Remind me at</span>${places().map(pl=>`<button class="chip${t.place===pl.id?" on":""}" data-tp="pl:${esc(pl.id)}">${esc(pl.name)}</button>`).join("")}<button class="chip" data-tp="plnew">＋ Where I am now</button></div>`}
     ${t.done?"":`<button class="btn ask-btn" data-tp="ask">💬 ${t.askedAt?"Asked "+esc(fmtDue(t.askedAt).replace(/\s\d.*$/,""))+" · ask again":"Ask someone to do it"}</button>`}
     ${t.askOf?`<p class="rv-sub">Someone asked you to do this. <button class="linkbtn" data-tp="tell">Tell them it's done</button></p>`:""}</div>`;
 }
@@ -1881,7 +1909,7 @@ setTimeout(checkDue,1500);
 
 /* shared with settings.js */
 async function calAccess(){try{const Cal=await calPlugin();const r=await Cal.requestPermissions({permissions:["calendar"]});if(r.calendar==="granted"){calSync();return true}}catch{}return false}
-function appBridge(){return {sayDay,homeParts:()=>homeOrder(),openImport:()=>setView("import"),getTasks:()=>tasks,view,toast,render,exportICS,resync:()=>syncOut(),calAccess,
+function appBridge(){return {sayDay,placesChanged:()=>{const gone=new Set(places().map(p=>p.id));tasks.filter(t=>t.place&&!gone.has(t.place)).forEach(t=>save({...t,place:null}));syncPlaces(tasks);render()},homeParts:()=>homeOrder(),openImport:()=>setView("import"),getTasks:()=>tasks,view,toast,render,exportICS,resync:()=>syncOut(),calAccess,
   getCap:()=>cap,setCap:v=>{cap=v;lsSet("dd.cap",cap)},
   reload:async()=>{tasks=await loadAll();examples=wantExamples();animIn=true;render();syncOut()},
   isExamples:()=>examples,getPersisted:()=>persisted,

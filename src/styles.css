@@ -1056,3 +1056,10 @@ main{position:relative;z-index:1} /* cards sit over the clock's feet, so it peek
 .fp-row input{width:22px;height:22px;accent-color:var(--accent);flex:none}
 .fp-row span{display:grid;gap:2px;text-align:left}
 .fp-row small{color:var(--muted)}
+/* ---------- places ---------- */
+.place-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:12px 0 2px}
+.place-row .chip{min-height:40px;padding:0 13px}
+.place-row .chip.on{background:var(--ink);color:var(--surface);border-color:var(--ink)}
+.pl-name{width:100%;font:inherit;font-size:1.1rem;padding:12px 14px;border:1.5px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);margin:10px 0 14px}
+.pl-chip{gap:6px}
+.pl-x{border:0;background:none;color:var(--muted);font:inherit;cursor:pointer;padding:0 0 0 4px}
