@@ -3,12 +3,12 @@ import { isNative } from "./platform.js";
 let P = null;
 async function plugin() {
   if (!P) { const { registerPlugin } = await import("@capacitor/core"); P = registerPlugin("DDSpeak"); }
-  return P;
+  return [P];
 }
 export async function speak(text) {
   if (!text) return;
   try {
-    if (isNative) { await (await plugin()).speak({ text }); return; }
+    if (isNative) { await (await plugin())[0].speak({ text }); return; }
     if (!("speechSynthesis" in window)) return;
     speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
@@ -17,5 +17,5 @@ export async function speak(text) {
   } catch { /* no voice on this device: stay quiet */ }
 }
 export async function hush() {
-  try { if (isNative) await (await plugin()).stop(); else window.speechSynthesis?.cancel(); } catch {}
+  try { if (isNative) await (await plugin())[0].stop(); else window.speechSynthesis?.cancel(); } catch {}
 }

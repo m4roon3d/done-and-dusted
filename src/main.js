@@ -295,12 +295,12 @@ function calLinks(){ // taskId -> {e: event id, at: the due time both sides last
   const old=lsGet("dd.calIds",{}),n={};Object.entries(old).forEach(([k,e])=>{const t=tasks.find(x=>x.id===k);n[k]={e,at:t?.due||0}});
   lsSet("dd.calSync",n);return n;
 }
-async function calPlugin(){const {registerPlugin}=await import("@capacitor/core");return registerPlugin("DDCalendar")}
+async function calPlugin(){const {registerPlugin}=await import("@capacitor/core");return [registerPlugin("DDCalendar")]}
 function calSyncSoon(ms=1200){if(!isNative)return;clearTimeout(calTimer);calTimer=setTimeout(calSync,ms)}
 async function calSync(){
   if(!isNative||pref("calOnPlan")===false||examples)return;
   try{
-    const Cal=await calPlugin();
+    const [Cal]=await calPlugin();
     if((await Cal.checkPermissions()).calendar!=="granted")return;
     const t0=sod(Date.now()).getTime(),links=calLinks(),ids=Object.values(links).map(l=>l.e);
     const r=await Cal.getEvents({from:t0,to:t0+8*DAY,ids});
@@ -1915,7 +1915,7 @@ document.body.dataset.view=currentView;initStore();render();
 setTimeout(checkDue,1500);
 
 /* shared with settings.js */
-async function calAccess(){try{const Cal=await calPlugin();const r=await Cal.requestPermissions({permissions:["calendar"]});if(r.calendar==="granted"){calSync();return true}}catch{}return false}
+async function calAccess(){try{const [Cal]=await calPlugin();const r=await Cal.requestPermissions({permissions:["calendar"]});if(r.calendar==="granted"){calSync();return true}}catch{}return false}
 function appBridge(){return {sayDay,placesChanged:()=>{const gone=new Set(places().map(p=>p.id));tasks.filter(t=>t.place&&!gone.has(t.place)).forEach(t=>save({...t,place:null}));syncPlaces(tasks);render()},homeParts:()=>homeOrder(),openImport:()=>setView("import"),getTasks:()=>tasks,view,toast,render,exportICS,resync:()=>syncOut(),calAccess,
   getCap:()=>cap,setCap:v=>{cap=v;lsSet("dd.cap",cap)},
   reload:async()=>{tasks=await loadAll();examples=wantExamples();animIn=true;render();syncOut()},

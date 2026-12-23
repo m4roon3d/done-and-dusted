@@ -58,7 +58,6 @@ export async function initNativeShell({ onBack, onShown }) {
   try {
     const { App } = await import("@capacitor/app");
     App.addListener("backButton", () => { if (!onBack()) App.minimizeApp(); });
-    return App;
   } catch {}
 }
 

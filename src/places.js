@@ -5,7 +5,7 @@ import { pref, setPref } from "./prefs.js";
 
 const on = isNative && platform === "android";
 let P = null, lastSig = "";
-async function plugin() { if (!P) { const { registerPlugin } = await import("@capacitor/core"); P = registerPlugin("DDPlace"); } return P; }
+async function plugin() { if (!P) { const { registerPlugin } = await import("@capacitor/core"); P = registerPlugin("DDPlace"); } return [P]; }
 
 export const placesOn = () => on;
 export const places = () => pref("places") || [];
@@ -13,23 +13,23 @@ export const placeById = (id) => places().find((p) => p.id === id) || null;
 export const placeByName = (name) => { const n = String(name).toLowerCase().replace(/[-_]/g, " "); return places().find((p) => p.name.toLowerCase() === n) || null; };
 
 const within = (p, ms, msg) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error(msg)), ms))]);
-const geo = async () => (await import("@capacitor/geolocation")).Geolocation;
+const geo = async () => [(await import("@capacitor/geolocation")).Geolocation];
 
 // Whether reminders can fire with the app closed ("granted" = Allow all the time). Never waits more than 5s.
 export async function placeAccess() { return (await placeStatus()).state; }
 // { state: "denied" | "foreground" | "granted", services: phone Location switch on? }
-export async function placeStatus() { if (!on) return { state: "unsupported", services: false }; try { return await within((await plugin()).access(), 5000, "slow"); } catch { return { state: "denied", services: true }; } }
-export async function openLocationSettings() { try { await within((await plugin()).openLocation(), 5000, "slow"); } catch {} }
+export async function placeStatus() { if (!on) return { state: "unsupported", services: false }; try { return await within((await plugin())[0].access(), 5000, "slow"); } catch { return { state: "denied", services: true }; } }
+export async function openLocationSettings() { try { await within((await plugin())[0].openLocation(), 5000, "slow"); } catch {} }
 const fail = (msg, code) => Object.assign(new Error(msg), { code });
 const OFF = "Location is switched off on this phone. Turn it on, then try again.";
-export async function openPlaceSettings() { try { await within((await plugin()).openSettings(), 5000, "slow"); } catch {} }
+export async function openPlaceSettings() { try { await within((await plugin())[0].openSettings(), 5000, "slow"); } catch {} }
 
 // Where the phone is now, using Capacitor's own location plugin. Every step has a time limit, so it can't hang.
 async function hereNow(step) {
   // The location plugin refuses even to ask for permission while the phone's Location switch is off, so check that first.
   const st = await placeStatus();
   if (!st.services) throw fail(OFF, "off");
-  const G = await geo();
+  const [G] = await geo();
   if (st.state === "denied") {
     step && step("Allow location…");
     let perm;
@@ -66,5 +66,5 @@ export async function syncPlaces(tasks) {
   const sig = JSON.stringify(fences);
   if (sig === lastSig) return null;
   lastSig = sig;
-  try { return await (await plugin()).sync({ fences }); } catch { lastSig = ""; return null; }
+  try { return await (await plugin())[0].sync({ fences }); } catch { lastSig = ""; return null; }
 }
