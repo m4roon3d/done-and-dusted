@@ -1,11 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="ddw_bg">#FFFDF8</color>
-    <color name="ddw_ink">#1D2330</color>
-    <color name="ddw_muted">#6B7280</color>
-    <color name="ddw_line">#E6E1D6</color>
-    <color name="ddw_late">#D64534</color>
-    <color name="ddw_accent">#E39A14</color>
+    <!-- earthy palette, matching the app: marigold-tint paper, terracotta late, mustard due today, sage done -->
+    <color name="ddw_bg">#FFF5E1</color>
+    <color name="ddw_row">#FFFCF4</color>
+    <color name="ddw_ink">#2B2216</color>
+    <color name="ddw_muted">#7A6E5E</color>
+    <color name="ddw_line">#EBDDBF</color>
+    <color name="ddw_late">#C0573E</color>
+    <color name="ddw_soon">#CFAE3F</color>
+    <color name="ddw_done">#7FA77A</color>
+    <color name="ddw_accent">#D99A1C</color>
     <string name="ddw_label">Today</string>
     <string name="ddw_desc">What\'s due today, with a tick to finish it</string>
     <string name="sc_add">Add task</string>

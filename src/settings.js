@@ -5,13 +5,16 @@ import { permissionState, requestPermission, exactAlarmState, openExactAlarmSett
 import { pref, setPref } from "./prefs.js";
 import { LOOKS, PAPERS, paperId, setPaper, setLook, setAutoNight, effectiveLook, applyLook } from "./theme.js";
 import { makeBackup, readBackup, restore, countTasks, isPersisted, requestPersist } from "./store.js";
+import { autoOn, autoBackup, listAutoBackups, readAutoBackup, AUTO_DIR } from "./autobackup.js";
+import { placesOn, places, removePlace } from "./places.js";
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-const VERSION = "1.12.1 · build " + (typeof __APP_BUILD__ === "undefined" ? "dev" : __APP_BUILD__);
+const VERSION = "1.13 · build " + (typeof __APP_BUILD__ === "undefined" ? "dev" : __APP_BUILD__);
 let app = null;          // bridge into main.js
 let perm = "prompt", exact = "granted";
 let pendingRestore = null;
+let autoList = []; // automatic backups found on the phone
 
 async function refreshPerm() {
   perm = await permissionState();
@@ -118,6 +121,7 @@ async function redraw(after) {
 async function drawSheet() {
   const n = await countTasks().catch(() => 0);
   const hidden = new Set(pref("dashHidden") || []), lastBk = pref("backedUp");
+  autoList = await listAutoBackups().catch(() => []);
   const prot = isNative ? true : await isPersisted();
   const remLine = perm === "granted"
     ? (isNative ? "Phone notifications are allowed. Alerts arrive at each due time, even when the app is closed." : "Browser notifications are allowed, so you're alerted even when this tab is in the background.")
@@ -151,6 +155,10 @@ async function drawSheet() {
       ${pref("alerts") && perm === "prompt" ? `<button class="btn pri" id="sRemOn">${isNative ? "Allow phone notifications" : "Allow browser notifications"}</button>` : ""}
       ${pref("alerts") && isNative && platform === "android" && perm === "granted" && exact !== "granted" ? `<button class="btn" id="sExact">Allow exact alarms</button>` : ""}
     </section>
+    ${placesOn() ? `<section class="sset">
+      <h3>Places${hint("Places you've saved for reminders. In a task, tap 📍 to be reminded when you get there, or type @market when you add one. Remove a place here; its tasks keep their dates.")}</h3>
+      ${places().length ? `<div class="auto-list">${places().map((p) => `<span class="chip pl-chip">📍 ${esc(p.name)} <button class="pl-x" data-plx="${esc(p.id)}" aria-label="Remove ${esc(p.name)}">✕</button></span>`).join("")}</div>` : `<p class="rem-p">No places yet. Open a task and tap <b>＋ Where I am now</b>.</p>`}
+    </section>` : ""}
     <section class="sset">
       <h3>Import${hint("Bring in your Google Keep notes, or paste a list, and they become tasks.")}</h3>
       <div class="acts"><button class="btn" id="sImport">Import from Google Keep</button></div>
@@ -158,7 +166,10 @@ async function drawSheet() {
     <section class="sset">
       <h3>Backup${hint(`Your tasks are stored only on this ${isNative ? "phone" : "device, in this browser"}. No account, no cloud. Save a backup now and then, and use it to move your tasks to another phone or browser.`)}</h3>
       <p class="bk-last">${typeof lastBk === "number" ? `Last backup: <b>${esc(new Date(lastBk).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }))}</b>` : "<b>No backup saved yet.</b>"}</p>
+      ${isNative ? switchHTML("swAuto", autoOn(), "Automatic weekly backup", `Once a week the app saves a copy of your tasks to <b>${pref("autoBackupWhere") === "DATA" ? "the app's own storage" : `Documents › ${AUTO_DIR}`}</b> on this phone, keeping the last 4. If your phone backs up to your Google account, that copy includes the app too.`) : ""}
+      ${isNative && autoOn() ? `<p class="bk-last">${pref("autoBackedUp") ? `Last automatic backup: <b>${esc(new Date(pref("autoBackedUp")).toLocaleDateString("en-IN", { day: "numeric", month: "short" }))}</b>` : "First automatic backup: <b>within a minute of opening the app</b>"}</p>` : ""}
       <div class="acts"><button class="btn pri" id="sBackup">Save a backup</button><button class="btn" id="sRestore">Restore from backup</button></div>
+      ${autoList.length ? `<p class="sub-k">Automatic backups on this phone</p><div class="auto-list">${autoList.map((x, i) => `<button class="btn sm" data-autorest="${i}">${esc(x.date.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }))}</button>`).join("")}</div>` : ""}
       <div id="restoreBox"></div>
     </section>
     <section class="sset">
@@ -211,6 +222,18 @@ async function drawSheet() {
   if (b("sExact")) b("sExact").onclick = async () => { exact = await openExactAlarmSetting(); drawSheet(); };
   b("sBackup").onclick = doBackup;
   b("sRestore").onclick = () => $("#restoreFile").click();
+  document.querySelectorAll("#sheetBody [data-plx]").forEach((x) => x.onclick = () => { removePlace(x.dataset.plx); haptic(); app.placesChanged(); redraw(); });
+  if (b("swAuto")) b("swAuto").onchange = async (e) => {
+    setPref("autoBackup", e.target.checked); haptic();
+    if (e.target.checked) { const r = await autoBackup({ force: true, cap: app.getCap() }); if (r) app.toast({ t: "Backed up ✓", s: `${r.count} tasks saved to Documents › ${AUTO_DIR}`, ttl: 4000 }); }
+    redraw();
+  };
+  document.querySelectorAll("#sheetBody [data-autorest]").forEach((x) => x.onclick = async () => {
+    const a = autoList[+x.dataset.autorest];
+    try { pendingRestore = readBackup(await readAutoBackup(a)); pendingRestore.name = `Automatic backup, ${a.date.toLocaleDateString("en-IN", { day: "numeric", month: "short" })}`; }
+    catch (err) { pendingRestore = { error: err.message }; }
+    drawRestore(); document.getElementById("restoreBox")?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  });
   if (b("sResetBackup")) b("sResetBackup").onclick = doBackup;
   if (b("sReset")) b("sReset").onclick = () => {
     const btn = b("sReset");
@@ -295,6 +318,7 @@ async function doRestore(mode) {
     const r = pendingRestore;
     await restore(r.tasks, mode);
     if (r.settings?.cap) app.setCap(r.settings.cap);
+    if (Array.isArray(r.settings?.places) && !(pref("places") || []).length) setPref("places", r.settings.places); // saved places come back too
     pendingRestore = null;
     await app.reload();
     haptic("success");

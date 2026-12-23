@@ -28,6 +28,9 @@ import { pref, setPref } from "./prefs.js";
 import { loadAll, putTask, putTasks, deleteTask, clearTasks, migrateFromLocalStorage, requestPersist } from "./store.js";
 import { isNative, saveFile, haptic, initNativeShell, onResume } from "./platform.js";
 import { speak } from "./speak.js";
+import { autoBackup } from "./autobackup.js";
+import { festivalPrep } from "./festivals.js";
+import { placesOn, places, placeById, placeByName, saveHere, syncPlaces, askPlaceAccess } from "./places.js";
 import { parseBill, billTask } from "./bill.js";
 import { initNotifications, scheduleSync, webNotify, focusAlarm } from "./notify.js";
 import { remindersPanelHTML, wireRemindersPanel, openSheet, closeSheet, initSheet } from "./settings.js";
@@ -69,6 +72,8 @@ async function initStore(){
     toast({t:"Storage is blocked",s:"This browser isn't letting the app save. Private windows often do this; open it in a normal window.",sticky:true});
   }
   loaded=true;afterLoad();
+  setTimeout(()=>autoBackup({cap}),4000); // weekly copy to the phone, after the app has settled
+  setTimeout(()=>syncPlaces(tasks),2500);
   persisted=await requestPersist();storageLabel();
 }
 function storageLabel(){
@@ -226,6 +231,8 @@ function parseAdd(v){
     }
   }
   if(catPick){p.cat=catPick;p.catGuessed=false}
+  // "@market" or "@home": a saved place, for a reminder when you get there
+  p.title=p.title.replace(/(^|\s)@([\p{L}\p{N}_-]+)/u,(m,a,nm)=>{const pl=placeByName(nm);if(!pl)return m;p.place=pl.id;return a}).replace(/\s+/g," ").trim();
   return p;
 }
 function catPickHTML(p){
@@ -247,7 +254,7 @@ q.addEventListener("input",()=>{
   if(!v){$("#parse").innerHTML=parseHint();drawCatPick(catPick?{cat:catPick}:null);return}
   const p=parseAdd(v);drawCatPick(p);
   $("#parse").innerHTML=`<span class="pchip" style="color:${cc(p.cat)}">● ${esc(p.cat)}${p.catGuessed?(p.cat==="Inbox"?" (pick one below)":" (guessed)"):""}</span>`+
-   (p.due?`<span class="pchip">⏰ ${esc(fmtDue(p.due))}</span>`:`<span class="pchip">No date</span>`)+(p.rep?`<span class="pchip">↻ ${esc(repLabel(p.rep))}</span>`:"")+(p.pri?`<span class="pchip" style="color:var(--danger)">Important</span>`:"")+(p.who?`<span class="pchip">👤 ${esc(p.who)}</span>`:"")+(p.effort?`<span class="pchip">${p.effort==="quick"?"⚡ Quick":"⛰ Big"}${p.mins?" · "+fmtMins(p.mins):""}</span>`:p.mins?`<span class="pchip">⏱ ${fmtMins(p.mins)}</span>`:"");
+   (p.due?`<span class="pchip">⏰ ${esc(fmtDue(p.due))}</span>`:`<span class="pchip">No date</span>`)+(p.rep?`<span class="pchip">↻ ${esc(repLabel(p.rep))}</span>`:"")+(p.pri?`<span class="pchip" style="color:var(--danger)">Important</span>`:"")+(p.who?`<span class="pchip">👤 ${esc(p.who)}</span>`:"")+(p.place?`<span class="pchip">📍 ${esc(placeById(p.place)?.name||"")}</span>`:"")+(p.effort?`<span class="pchip">${p.effort==="quick"?"⚡ Quick":"⛰ Big"}${p.mins?" · "+fmtMins(p.mins):""}</span>`:p.mins?`<span class="pchip">⏱ ${fmtMins(p.mins)}</span>`:"");
 });
 $("#addForm").addEventListener("submit",e=>{
   e.preventDefault();const v=q.value.trim();
@@ -257,14 +264,14 @@ $("#addForm").addEventListener("submit",e=>{
   const nid=uid();lastAdded=nid;haptic();
   const br=$("#addForm button").getBoundingClientRect();burst(br.left+br.width/2,br.top+br.height/2,14,[tok(catVar(p.cat)),tok("--accent")],.7);
   const fromBill=billNote&&v===billNote.phrase.trim()?billNote:null; // added straight from a bill photo, as read
-  save({id:nid,title:titleCase(p.title),cat:p.cat,due:p.due,pri:p.pri,rep:p.rep||null,who:p.who||null,effort:p.effort||null,mins:p.mins||null,done:false,doneAt:null,createdAt:Date.now(),src:fromBill?"bill":"manual",note:fromBill?fromBill.note:(billNote&&billNote.note)||""});
+  save({id:nid,title:titleCase(p.title),cat:p.cat,due:p.due,pri:p.pri,rep:p.rep||null,who:p.who||null,effort:p.effort||null,mins:p.mins||null,done:false,doneAt:null,createdAt:Date.now(),src:fromBill?"bill":"manual",note:fromBill?fromBill.note:(billNote&&billNote.note)||"",place:p.place||null});
   billNote=null;catPick=null;q.value="";q.dispatchEvent(new Event("input"));
   toast({t:"Added",s:`${titleCase(p.title)}${p.due?" · "+fmtDue(p.due):""}${p.rep?" · repeats "+repLabel(p.rep).toLowerCase():""}`,ttl:2500});
   afterAdd();
 });
 
 /* ---------- keep the phone's reminders and the home-screen widget in step ---------- */
-function syncOut(){scheduleSync(view);pushWidget(widgetData);calSyncSoon()}
+function syncOut(){scheduleSync(view);pushWidget(widgetData);calSyncSoon();syncPlaces(tasks)}
 const hexOf=(()=>{let cx=null;return c=>{try{cx=cx||document.createElement("canvas").getContext("2d");cx.fillStyle="#E39A14";cx.fillStyle=c;return cx.fillStyle}catch{return "#E39A14"}}})();
 function widgetData(){
   const now=Date.now(),t0=sod(now).getTime(),open=tasks.filter(t=>!t.done&&t.due&&t.due<t0+DAY).sort((a,b)=>a.due-b.due);
@@ -273,7 +280,8 @@ function widgetData(){
   const items=open.slice(0,5).map(t=>({id:t.id,title:(t.pri?"! ":"")+t.title,color:hexOf(tok(catVar(t.cat))),late:t.due<now,
     when:t.due<now?(t.due<t0?Math.max(1,Math.floor((now-t.due)/DAY)||1)+"d late":tf(t.due)):tf(t.due)}));
   const next=tasks.filter(t=>!t.done&&t.due&&t.due>=t0+DAY).sort((a,b)=>a.due-b.due)[0];
-  const sub=[today?`${today} due today`:"",late?`${late} overdue`:""].filter(Boolean).join(" · ")||"All clear";
+  const doneToday=tasks.filter(t=>t.done&&(t.doneAt||0)>=t0&&t.due&&t.due<t0+DAY).length;
+  const sub=[open.length+doneToday?`${doneToday} of ${open.length+doneToday} done today`:"",late?`${late} late`:""].filter(Boolean).join(" · ")||"All clear";
   return {head:new Date(now).toLocaleDateString("en-IN",{weekday:"long",day:"numeric",month:"short"}),sub,items,more:Math.max(0,open.length-5),
     empty:next?`Nothing due today 🎉  Next: ${next.title}, ${fmtDue(next.due)}`:"Nothing due today 🎉",day:t0};
 }
@@ -360,6 +368,45 @@ async function receiveList(code){
   };
 }
 window.addEventListener("hashchange",()=>checkShareHash());
+
+/* ---------- Places: save where you are, remind there ---------- */
+function newPlaceFor(t){
+  openOv("share");
+  ovBody.innerHTML=`<div class="ov-top"><h2 id="ovTitle">📍 Save this place</h2><button class="btn sm" data-ovx>Cancel</button></div>
+    <div class="sh"><p class="sh-sub">Name where you are now, like Home, Office or Market. You can use it for any task, or type <b>@market</b> when you add one.</p>
+    <input class="pl-name" id="plName" placeholder="Market" maxlength="30" autocomplete="off">
+    <div class="fo-acts"><button class="btn pri" id="plSave">Save and remind me here</button></div></div>`;
+  const inp=ovBody.querySelector("#plName");setTimeout(()=>inp.focus(),80);
+  const go=async()=>{
+    const nm=inp.value.trim();if(!nm){inp.focus();return}
+    const b=ovBody.querySelector("#plSave");b.disabled=true;b.textContent="Finding where you are…";
+    try{const {place,state}=await saveHere(nm);closeOv();if(t)save({...t,place:place.id});haptic("success");
+      toast(state==="granted"?{t:`📍 Saved ${place.name}`,s:t?`I'll remind you about "${t.title}" when you get here.`:"Use it on any task.",ttl:4500}
+        :{t:`📍 Saved ${place.name}`,s:"Set location to 'Allow all the time' for Done & Dusted, so reminders work with the app closed.",ttl:7000})}
+    catch(e){b.disabled=false;b.textContent="Save and remind me here";toast({t:"Couldn't save the place",s:(e&&e.message)||"Is location turned on?",ttl:5000})}
+  };
+  ovBody.querySelector("#plSave").onclick=go;inp.onkeydown=e=>{if(e.key==="Enter")go()};
+}
+
+/* ---------- Festival prep: pick from Dusty's list and add in one tap ---------- */
+function openFestPrep(){
+  const fp=festivalPrep(Date.now(),pref("festPrep")||{});if(!fp)return;
+  const cat=fp.name.replace(/[^\p{L}\p{N} ]/gu,"").trim().split(" ").slice(0,2).join(" ");
+  openOv("share");
+  ovBody.innerHTML=`<div class="ov-top"><h2 id="ovTitle">${fp.icon} ${esc(fp.name)} prep</h2><button class="btn sm" data-ovx>Close</button></div>
+    <div class="sh"><p class="sh-sub">Untick anything you don't need. They go in a <b>${esc(cat)}</b> category.</p>
+    <div class="fp-list">${fp.items.map((x,i)=>`<label class="fp-row"><input type="checkbox" data-fp="${i}" checked><span><b>${esc(x.title)}</b><small>${esc(fmtDue(x.due))}</small></span></label>`).join("")}</div>
+    <div class="fo-acts"><button class="btn pri" id="fpAdd">Add ${fp.items.length} tasks</button></div></div>`;
+  const btn=ovBody.querySelector("#fpAdd"),boxes=[...ovBody.querySelectorAll("[data-fp]")];
+  ovBody.querySelector(".fp-list").onchange=()=>{const n=boxes.filter(b=>b.checked).length;btn.textContent=n?`Add ${n} task${n===1?"":"s"}`:"Nothing ticked";btn.disabled=!n};
+  btn.onclick=()=>{
+    const now=Date.now(),pick=boxes.filter(b=>b.checked).map(b=>fp.items[+b.dataset.fp]);
+    pick.forEach((x,i)=>save({id:uid(),title:x.title,cat,due:x.due,pri:0,rep:null,note:"",done:false,doneAt:null,createdAt:now+i,reminded:false,src:"festival"}));
+    setPref("festPrep",{...(pref("festPrep")||{}),[fp.key]:"added"});
+    closeOv();setView(HOME);tmCat=null;rain();haptic("success");
+    toast({t:`${fp.icon} ${pick.length} ${fp.name} task${pick.length===1?"":"s"} added`,s:"Happy festival from Dusty!",ttl:4500});
+  };
+}
 
 /* ---------- Ask someone: send one task on WhatsApp; their "done" ticks it off here ---------- */
 async function sendText(text,title){
@@ -656,7 +703,7 @@ function sayDay(){haptic();speak(dayWords())}
 $("#sayDay").onclick=sayDay;
 $("#backHome").onclick=()=>{haptic();setView(HOME)};
 wireInfo($("#v-dash"),()=>render());
-infoText("add","Type or say it naturally. <b>#Home</b> picks a category, <b>fri 5pm</b> sets a time, <b>!</b> marks it important, <b>every monday</b> repeats it. Or tap a category below.");
+infoText("add","Type or say it naturally. <b>#Home</b> picks a category, <b>fri 5pm</b> sets a time, <b>!</b> marks it important, <b>every monday</b> repeats it. Hinglish, Kannada and Tamil work too: <b>kal shaam 5 baje</b>, <b>ನಾಳೆ ಸಂಜೆ 6 ಗಂಟೆಗೆ</b>, <b>நாளை காலை 8 மணிக்கு</b>. Or tap a category below.");
 let canDictate=false;
 dictationSupported().then(ok=>{micBtn.hidden=!ok;canDictate=ok;if(currentView!=="import")render()});
 micBtn.onclick=()=>{dict.listening?stopListening():startListening()};
@@ -967,6 +1014,8 @@ addEventListener("resize",()=>{if(Math.abs(innerHeight-fillH)>120||innerWidth!==
 /* Notes that sit above the Task map on the home screen: getting started, backup, weekly dust-off, examples */
 function homeNotesHTML(){
   let h="";
+  const fp=pref("festivals")!==false&&!examples&&festivalPrep(Date.now(),pref("festPrep")||{});
+  if(fp)h+=`<div class="note fest-note" style="--d:0"><span><b>${fp.icon} ${esc(fp.name)} ${fp.days===0?"is today":fp.days===1?"is tomorrow":`is in ${fp.days} days`}.</b> Dusty has a prep list ready: ${fp.items.length} things.</span><span class="note-acts"><button id="fpSee">See the list</button><button id="fpNo">Not this time</button></span></div>`;
   if(!examples){const g=getDustedHTML();if(g)h+=g}
   if(dustOffDue()){const n=staleTasks().length;h+=`<div class="note dust-note" style="--d:0"><span>🧹 <b>Weekly dust-off.</b> ${n} tasks are gathering dust. Two minutes to sort them.</span><span class="note-acts"><button id="doGo">Start</button><button id="doLater">Not now</button></span></div>`}
   if(examples) h+=`<div class="note" style="--d:0"><span>These are example tasks so you can see how Done &amp; Dusted works. They vanish when you add a task or import from Keep.</span><span class="note-acts"><button id="goFresh">Start fresh</button><button id="goImp">Import from Keep</button></span></div>`;
@@ -974,6 +1023,8 @@ function homeNotesHTML(){
 }
 function wireHomeNotes(el){
   wireOnboard(el);
+  const fs=el.querySelector("#fpSee");if(fs)fs.onclick=openFestPrep;
+  const fn=el.querySelector("#fpNo");if(fn)fn.onclick=()=>{const fp=festivalPrep(Date.now(),pref("festPrep")||{});if(fp)setPref("festPrep",{...(pref("festPrep")||{}),[fp.key]:"no"});haptic();render()};
   const gi=el.querySelector("#goImp");if(gi)gi.onclick=()=>setView("import");
   if(el.querySelector("#doGo")){el.querySelector("#doGo").onclick=startDust;el.querySelector("#doLater").onclick=()=>{setPref("dustSkip",sod(Date.now()).getTime());render()}}
 }
@@ -1543,6 +1594,10 @@ $("#pop").addEventListener("click",e=>{
     const t=view().find(x=>x.id===tmTask);if(!t)return;
     const act=tp.dataset.tp,now=Date.now();
     if(act==="ask"){askSomeone(t);return}
+    if(act.startsWith("pl:")){const id=act.slice(3),on=t.place===id;save({...t,place:on?null:id});haptic();
+      if(!on)askPlaceAccess().then(st=>toast(st==="granted"?{t:`📍 I'll remind you at ${placeById(id)?.name}`,s:t.title,ttl:3500}:{t:"Almost there",s:"Set location to 'Allow all the time' for Done & Dusted, so reminders work with the app closed.",ttl:7000}));
+      return}
+    if(act==="plnew"){newPlaceFor(t);return}
     if(act==="tell"){tellDone(t.askOf);return}
     if(act==="edit"){popEdit=true;haptic();drawDayPop();setTimeout(()=>$("#popBody [name=title]")?.focus(),60);return}
     if(act==="undo"){save({...t,done:false,doneAt:null});haptic();return}
@@ -1575,6 +1630,7 @@ function taskPopHTML(t){ // pop-up for one task, opened from the task map: finis
       <label class="chip pick">Pick a day<input type="date" id="tpDay" min="${toLocalInput(t0).slice(0,10)}" value="${t.due?toLocalInput(t.due).slice(0,10):""}"></label></div>`}
     <div class="rv-acts pop-acts">${t.done?`<button class="btn pri" data-tp="undo">Not done</button>`:`<button class="btn pri big" data-tp="done">✓ Done</button>`}
       <button class="btn" data-tp="edit">Edit</button><button class="btn warn" data-tp="del">Delete</button></div>
+    ${t.done||!placesOn()?"":`<div class="place-row"><span class="when-k">📍 Remind me at</span>${places().map(pl=>`<button class="chip${t.place===pl.id?" on":""}" data-tp="pl:${esc(pl.id)}">${esc(pl.name)}</button>`).join("")}<button class="chip" data-tp="plnew">＋ Where I am now</button></div>`}
     ${t.done?"":`<button class="btn ask-btn" data-tp="ask">💬 ${t.askedAt?"Asked "+esc(fmtDue(t.askedAt).replace(/\s\d.*$/,""))+" · ask again":"Ask someone to do it"}</button>`}
     ${t.askOf?`<p class="rv-sub">Someone asked you to do this. <button class="linkbtn" data-tp="tell">Tell them it's done</button></p>`:""}</div>`;
 }
@@ -1845,7 +1901,7 @@ initNativeShell({onShown:startSplash,onBack:()=>{
   if(currentView!==HOME){setView(HOME);return true}
   return false;
 }});
-onResume(()=>{checkDue();syncOut()});
+onResume(()=>{checkDue();syncOut();autoBackup({cap})});
 if(!isNative&&"serviceWorker" in navigator&&import.meta.env.PROD){addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}))}
 {const h=location.hash.slice(1);if(h==="import")setView(h)} // app shortcuts
 document.body.dataset.view=currentView;initStore();render();
@@ -1853,7 +1909,7 @@ setTimeout(checkDue,1500);
 
 /* shared with settings.js */
 async function calAccess(){try{const Cal=await calPlugin();const r=await Cal.requestPermissions({permissions:["calendar"]});if(r.calendar==="granted"){calSync();return true}}catch{}return false}
-function appBridge(){return {sayDay,homeParts:()=>homeOrder(),openImport:()=>setView("import"),getTasks:()=>tasks,view,toast,render,exportICS,resync:()=>syncOut(),calAccess,
+function appBridge(){return {sayDay,placesChanged:()=>{const gone=new Set(places().map(p=>p.id));tasks.filter(t=>t.place&&!gone.has(t.place)).forEach(t=>save({...t,place:null}));syncPlaces(tasks);render()},homeParts:()=>homeOrder(),openImport:()=>setView("import"),getTasks:()=>tasks,view,toast,render,exportICS,resync:()=>syncOut(),calAccess,
   getCap:()=>cap,setCap:v=>{cap=v;lsSet("dd.cap",cap)},
   reload:async()=>{tasks=await loadAll();examples=wantExamples();animIn=true;render();syncOut()},
   isExamples:()=>examples,getPersisted:()=>persisted,

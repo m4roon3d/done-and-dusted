@@ -46,6 +46,7 @@ export const BACKUP_FORMAT = 1;
 
 export async function makeBackup(settings = {}) {
   const tasks = await db.tasks.toArray();
+  try { const pl = JSON.parse(localStorage.getItem("dd.prefs") || "{}").places; if (pl && pl.length) settings = { ...settings, places: pl }; } catch { /* no saved places */ }
   return {
     app: "done-and-dusted",
     format: BACKUP_FORMAT,
@@ -77,6 +78,7 @@ export function readBackup(text) {
       src: t.src === "example" ? "manual" : String(t.src || "manual"),
       note: t.note ? String(t.note).slice(0, 5000) : "",
       rep: ["day", "weekday", "week", "2week", "month", "year"].includes(t.rep) ? t.rep : null,
+      place: t.place ? String(t.place).slice(0, 40) : null, // a saved place to be reminded at
     }));
   if (!tasks.length) throw new Error("The backup has no tasks in it.");
   return { tasks, settings: (j && j.settings) || {}, exportedAt: j?.exportedAt || null };

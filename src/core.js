@@ -17,9 +17,16 @@ const GUESS=[
  ["Learning",/\b(learn|course|read|book|certif|study|tutorial|practice|exam|udemy|coursera|leetcode)\b/i],
  ["Home",/\b(clean|fix|repair|plumber|electrician|gas|cylinder|laundry|maid|cook|kitchen|house|garden|water|maintenance|society)\b/i],
 ];
-GUESS.push(["Personal",/\b(mom|mum|mother|amma|appa|dad|father|wife|husband|son|daughter|friend|birthday|anniversary|family|temple|pooja|puja)\b/i]);
+// Hindi / Kannada / Tamil words people use for everyday tasks, in English letters
+GUESS.find(g=>g[0]==="Health")[1]=new RegExp(GUESS.find(g=>g[0]==="Health")[1].source.replace("doctor|","doctor|dawai|dawa|davai|goli|aushadhi|marundhu|"),"i");
+GUESS.find(g=>g[0]==="Finance")[1]=new RegExp(GUESS.find(g=>g[0]==="Finance")[1].source.replace("pay|","pay|bijli|kiraya|"),"i");
+GUESS.find(g=>g[0]==="Shopping")[1]=new RegExp(GUESS.find(g=>g[0]==="Shopping")[1].source.replace("buy|","buy|doodh|sabzi|sabji|kirana|haalu|tarkari|"),"i");
+GUESS.push(["Personal",/\b(mom|mum|mummy|papa|mother|amma|appa|dad|father|wife|husband|son|daughter|friend|birthday|anniversary|family|temple|pooja|puja)\b/i]);
 GUESS.find(g=>g[0]==="Work")[1]=new RegExp(GUESS.find(g=>g[0]==="Work")[1].source.replace("client|","client|timesheet|interview|presentation|"),"i");
-function guessCat(text){for(const [c,re] of GUESS) if(re.test(text)) return c; return "Inbox"}
+// the same idea in Hindi, Kannada and Tamil script (no \b for these scripts, so plain substrings)
+const GUESS_SCRIPT=[["Health",/दवा|दवाई|डॉक्टर|ಔಷಧ|ಮಾತ್ರೆ|ವೈದ್ಯ|மருந்து|மாத்திரை|டாக்டர்/],["Finance",/बैंक|बिल|किराया|ಬ್ಯಾಂಕ್|ಬಿಲ್|ಬಾಡಿಗೆ|வங்கி|பில்|வாடகை/],
+  ["Shopping",/दूध|सब्ज़ी|सब्जी|किराना|ಹಾಲು|ತರಕಾರಿ|பால்|காய்கறி/],["Personal",/माँ|मम्मी|पापा|ಅಮ್ಮ|ಅಪ್ಪ|அம்மா|அப்பா/]];
+function guessCat(text){for(const [c,re] of GUESS) if(re.test(text)) return c; for(const [c,re] of GUESS_SCRIPT) if(re.test(text)) return c; return "Inbox"}
 function titleCase(s){s=String(s).trim();return s.charAt(0).toUpperCase()+s.slice(1)}
 function catVar(c){
   if(KNOWN[c]) return KNOWN[c];
@@ -67,7 +74,7 @@ function mkDate(d,m,y,now){
 }
 function parseQuick(text){
   let pri=0,cat=null;
-  let t=text.replace(/(^|\s)#([\p{L}\p{N}_-]+)/u,(_,a,c)=>{cat=titleCase(c);return " "});
+  let t=normaliseIndian(text).replace(/(^|\s)#([\p{L}\p{N}_-]+)/u,(_,a,c)=>{cat=titleCase(c);return " "});
   t=t.replace(/(^|\s)!{1,3}(?=\s|$)/,()=>{pri=1;return " "});
   t=t.replace(/\b(urgent|important|asap)\b/i,m=>{pri=1;return m});
   const r=parseRepeat(t);
@@ -188,10 +195,41 @@ const LEADIN=/^(?:(?:and|also|then|next|plus|ok|okay|so|um|uh)\s+)*(?:please\s+)
 /* Hindi, Kannada and Tamil words for days and hours, turned into the English the date parser reads.
    Whole words only (no \b for these scripts). Hindi "कल" is read as tomorrow, as it almost always is for a task. */
 const IW=w=>new RegExp("(?<=^|[\\s,.।])(?:"+w.join("|")+")(?=$|[\\s,.।])","g");
-const IN_DAY2=IW(["परसों","ನಾಡಿದ್ದು","நாளை மறுநாள்","நாளன்னைக்கு"]);
-const IN_TODAY=IW(["आज","ಇಂದು","ಇವತ್ತು","இன்று","இன்னைக்கு"]);
-const IN_TMRW=IW(["कल","ನಾಳೆ","நாளை","நாளைக்கு"]);
-const IN_HOUR=/(\d{1,2})(?:[:.](\d{2}))?\s*(?:बजे|ಗಂಟೆಗೆ|ಗಂಟೆ|மணிக்கு|மணி)/g;
+/* Hinglish, Kannada and Tamil, typed or spoken, in their own script or in English letters:
+   "kal shaam 5 baje dawai lena" → "tomorrow 5pm dawai lena", "ನಾಳೆ ಸಂಜೆ 6 ಗಂಟೆಗೆ" → "tomorrow 6pm".
+   Words written in English letters only count in lower case, so names like Indu or Mani stay names. */
+const SW=w=>"(?<=^|[\\s,.।!?])(?:"+w+")(?=$|[\\s,.।!?])"; // whole word, any script
+const PARTS={
+  am:"subah|subha|savere|सुबह|सवेरे|beligge|ಬೆಳಿಗ್ಗೆ|ಬೆಳಗ್ಗೆ|kaalai|காலை",
+  noon:"dopahar|दोपहर|madhyana|madhyahna|ಮಧ್ಯಾಹ್ನ|mathiyam|மதியம்",
+  eve:"shaam|sham|शाम|sanje|ಸಂಜೆ|saayangalam|maalai|மாலை",
+  night:"raat|रात|ratri|ರಾತ್ರಿ|iravu|இரவு"};
+const HOURW="(?:baje|बजे|gante(?:ge)?|ಗಂಟೆ(?:ಗೆ)?|manikku|mani|மணிக்கு|மணி)";
+const KE="(?:\\s+(?:ko|ke|को|के))?";
+const toClock=(part,h,mm)=>{h=+h;const m=mm?":"+mm:"";
+  if(part==="am")return (h===12?"12":h)+m+"am";
+  if(part==="noon")return (h===12?"12":h)+m+(h>=1&&h<=6||h===12?"pm":"am");
+  if(part==="night"&&h===12)return "11:59pm";
+  return (h>12?h-12:h)+m+(h===12&&part==="eve"?"pm":"pm")};
+const DAYS=[["in 2 days","parso|parson|परसों|naadidu|nadidu|ನಾಡಿದ್ದು|naalanaiku|நாளை மறுநாள்|நாளன்னைக்கு"],
+  ["today","aaj|आज|ivattu|ivathu|ಇಂದು|ಇವತ್ತು|inniki|innaiku|indru|இன்று|இன்னைக்கு"],
+  ["tomorrow","kal|कल|nale|naale|ನಾಳೆ|naalai|naalaiku|நாளை|நாளைக்கு"]];
+const WEEK=[["mon","somvar|somvaar|सोमवार|somavara|ಸೋಮವಾರ|thingal kizhamai|திங்கள்(?:கிழமை)?"],["tue","mangalvar|mangalvaar|मंगलवार|mangalavara|ಮಂಗಳವಾರ|sevvai kizhamai|செவ்வாய்(?:க்கிழமை)?"],
+  ["wed","budhvar|budhvaar|बुधवार|budhavara|ಬುಧವಾರ|budhan kizhamai|புதன்(?:கிழமை)?"],["thu","guruvar|guruvaar|brihaspativar|गुरुवार|बृहस्पतिवार|guruvara|ಗುರುವಾರ|vyazhan kizhamai|வியாழன்(?:கிழமை)?"],
+  ["fri","shukravar|shukravaar|शुक्रवार|shukravara|ಶುಕ್ರವಾರ|velli kizhamai|வெள்ளி(?:க்கிழமை)?"],["sat","shanivar|shanivaar|शनिवार|shanivara|ಶನಿವಾರ|sani kizhamai|சனி(?:க்கிழமை)?"],
+  ["sun","ravivar|ravivaar|itvaar|itwar|रविवार|इतवार|bhanuvara|ravivara|ಭಾನುವಾರ|nyayiru kizhamai|ஞாயிறு(?:க்கிழமை)?"]];
+function normaliseIndian(text){
+  let s=" "+String(text||"")+" ";
+  for(const [part,w] of Object.entries(PARTS)){
+    s=s.replace(new RegExp(SW(w)+KE+"\\s*(\\d{1,2})(?:[:.](\\d{2}))?\\s*"+HOURW+"?","g"),(m,h,mm)=>" "+toClock(part,h,mm)+" ");   // shaam 5 baje
+    s=s.replace(new RegExp("(\\d{1,2})(?:[:.](\\d{2}))?\\s*"+HOURW+"?\\s*"+SW(w),"g"),(m,h,mm)=>" "+toClock(part,h,mm)+" ");        // 5 baje shaam
+  }
+  s=s.replace(new RegExp("(\\d{1,2})(?:[:.](\\d{2}))?\\s*"+HOURW+"(?=$|[\\s,.।!?])","g"),(m,h,mm)=>" at "+h+(mm?":"+mm:"")+" ");   // 5 baje
+  s=s.replace(new RegExp(SW(PARTS.am),"g")," morning ").replace(new RegExp(SW(PARTS.noon),"g")," at 2pm ")
+     .replace(new RegExp(SW(PARTS.eve),"g")," evening ").replace(new RegExp(SW(PARTS.night),"g")," at 9pm ");
+  for(const [en,w] of [...DAYS,...WEEK])s=s.replace(new RegExp(SW(w)+KE,"g")," "+en+" ");
+  return s.replace(/\s+/g," ").trim();
+}
 /* Speech engines on Android (the phone's recogniser and Chrome) sometimes hand back words they already sent,
    so "buy milk tomorrow" arrives as "buy milk buy milk tomorrow". Drop any run of words that immediately
    repeats itself. Single-word repeats people really say ("bye bye", "very very") are kept. */
@@ -223,8 +261,7 @@ function briefText(due,late){
 }
 function normaliseSpeech(text){
   return String(text||"")
-    .replace(IN_DAY2," in 2 days ").replace(IN_TODAY," today ").replace(IN_TMRW," tomorrow ")
-    .replace(IN_HOUR,(m,h,mm)=>" at "+h+(mm?":"+mm:"")+" ")
+    .replace(/^/,"").replace(/[\s\S]*/,m=>normaliseIndian(m))
     .replace(/\b([ap])\.\s?m\.?/gi,"$1m")                 // 5 p.m. → 5 pm
     .replace(/\b(\d{1,2})\s*o'?\s?clock\b/gi,"at $1")      // 6 o'clock → at 6
     .replace(/\bday after tomorrow\b/gi,"in 2 days")
@@ -265,4 +302,4 @@ function parseDictation(text,cats=[]){
   }).filter(x=>x.title.length>1&&!/^(?:um+|uh+|er+|hmm+|ok|okay|so|and|then|yeah|yes|right|that'?s (?:it|all))$/i.test(x.title));
 }
 
-export { esc, uid, DAY, sod, PALETTE, KNOWN, GUESS, guessCat, titleCase, catVar, cc, MON, WD, parseWhen, mkDate, parseQuick, REPEATS, repLabel, parseRepeat, nextDue, fmtDue, toLocalInput, sampleTasks, normaliseSpeech, collapseRepeats, briefText, parseWho, parseEffort, splitDictation, parseDictation };
+export { normaliseIndian, esc, uid, DAY, sod, PALETTE, KNOWN, GUESS, guessCat, titleCase, catVar, cc, MON, WD, parseWhen, mkDate, parseQuick, REPEATS, repLabel, parseRepeat, nextDue, fmtDue, toLocalInput, sampleTasks, normaliseSpeech, collapseRepeats, briefText, parseWho, parseEffort, splitDictation, parseDictation };
