@@ -10,7 +10,7 @@ import { placesOn, places, removePlace } from "./places.js";
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-const VERSION = "1.13 · build " + (typeof __APP_BUILD__ === "undefined" ? "dev" : __APP_BUILD__);
+const VERSION = "1.13.1 · build " + (typeof __APP_BUILD__ === "undefined" ? "dev" : __APP_BUILD__);
 let app = null;          // bridge into main.js
 let perm = "prompt", exact = "granted";
 let pendingRestore = null;
